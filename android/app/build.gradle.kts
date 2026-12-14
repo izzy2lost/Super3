@@ -2,7 +2,6 @@ import java.util.Properties
 
 plugins {
   id("com.android.application")
-  id("org.jetbrains.kotlin.android")
 }
 
 val keystorePropertiesFile = rootProject.file("key.properties")
@@ -20,20 +19,24 @@ val hasReleaseKeystore = hasKeystoreProperties &&
 
 android {
   namespace = "com.izzy2lost.super3"
-  compileSdk = 36
-  buildToolsVersion = "36.1.0"
-  ndkVersion = "30.0.15729638"
+  compileSdk {
+    version = release(37) { minorApiLevel = 2 }
+  }
+  buildToolsVersion = "37.0.0"
+  ndkVersion = "30.0.16248370"
 
   defaultConfig {
     applicationId = "com.izzy2lost.super3"
     minSdk = 26
-    targetSdk = 36
+    targetSdk = 37
 
-    versionCode = 23
-    versionName = "1.2.2"
+    versionCode = 25
+    versionName = "1.3.0"
 
     ndk {
       abiFilters += listOf("arm64-v8a")
+      // Ships native symbols in the bundle so Play shows function names in native crashes.
+      debugSymbolLevel = "FULL"
     }
 
     externalNativeBuild {
@@ -55,6 +58,17 @@ android {
   }
 
   buildTypes {
+    debug {
+      // Build the emulator cores optimized in debug builds too: unoptimized
+      // (-O0) they run far below full speed, so games stutter and the sound
+      // breaks up. Symbols are kept for debugging.
+      externalNativeBuild {
+        cmake {
+          cFlags += "-O2"
+          cppFlags += "-O2"
+        }
+      }
+    }
     release {
       isMinifyEnabled = false
       proguardFiles(
@@ -92,27 +106,40 @@ android {
 // MultiCore/: Games.xml, Music.xml and Overlays from Cores/Supermodel/Config,
 // its Assets, plus Android's own Supermodel.ini and controller database.
 // Copied at build time so they always match the core that is built.
-val multiCoreAssetsDir = layout.buildDirectory.dir("generated/multiCoreAssets")
-val copyMultiCoreAssets by tasks.registering(Sync::class) {
-  val core = rootProject.file("../Cores/Supermodel")
-  into(multiCoreAssetsDir)
-  from(File(core, "Config")) {
-    include("Games.xml", "Music.xml", "Overlays/**")
-    into("MultiCore/Config")
-  }
-  from(File(core, "Assets")) {
-    into("MultiCore/Assets")
-  }
-  from(file("src/multicore/Supermodel.ini")) {
-    into("MultiCore/Config")
-  }
-  from(file("src/main/assets/Config/gamecontrollerdb.txt")) {
-    into("MultiCore/Config")
+abstract class CopyMultiCoreAssets : DefaultTask() {
+  @get:InputDirectory abstract val coreDir: DirectoryProperty
+  @get:InputFile abstract val iniFile: RegularFileProperty
+  @get:InputFile abstract val controllerDb: RegularFileProperty
+  @get:OutputDirectory abstract val outputDir: DirectoryProperty
+  @get:Inject abstract val fs: FileSystemOperations
+
+  @TaskAction
+  fun copy() {
+    val core = coreDir.get().asFile
+    fs.sync {
+      into(outputDir)
+      from(File(core, "Config")) {
+        include("Games.xml", "Music.xml", "Overlays/**")
+        into("MultiCore/Config")
+      }
+      from(File(core, "Assets")) { into("MultiCore/Assets") }
+      from(iniFile) { into("MultiCore/Config") }
+      from(controllerDb) { into("MultiCore/Config") }
+    }
   }
 }
 
-android.sourceSets.getByName("main").assets.srcDir(multiCoreAssetsDir)
-tasks.named("preBuild") { dependsOn(copyMultiCoreAssets) }
+val copyMultiCoreAssets = tasks.register<CopyMultiCoreAssets>("copyMultiCoreAssets") {
+  coreDir.set(rootProject.layout.projectDirectory.dir("../Cores/Supermodel"))
+  iniFile.set(layout.projectDirectory.file("src/multicore/Supermodel.ini"))
+  controllerDb.set(layout.projectDirectory.file("src/main/assets/Config/gamecontrollerdb.txt"))
+}
+
+androidComponents {
+  onVariants { variant ->
+    variant.sources.assets?.addGeneratedSourceDirectory(copyMultiCoreAssets, CopyMultiCoreAssets::outputDir)
+  }
+}
 
 kotlin {
   compilerOptions {

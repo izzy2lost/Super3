@@ -1292,7 +1292,13 @@ extern "C" int SDL_main(int argc, char* argv[]) {
           perfCountPerFrame = 1;
       }
       SuperSleepUntil(nextFrameTime);
-      nextFrameTime = SDL_GetPerformanceCounter() + perfCountPerFrame;
+      // Advance the deadline by one frame rather than from now, so that time
+      // lost on a slow frame is made up and the game (and its audio) average
+      // the full rate. After a long stall (loading, pause), start afresh.
+      const uint64_t now = SDL_GetPerformanceCounter();
+      nextFrameTime += perfCountPerFrame;
+      if (nextFrameTime + 4 * perfCountPerFrame < now || nextFrameTime > now + 2 * perfCountPerFrame)
+        nextFrameTime = now + perfCountPerFrame;
     } else {
       nextFrameTime = 0;
       perfCountPerFrame = 0;
