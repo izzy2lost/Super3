@@ -15,6 +15,48 @@ object AssetInstaller {
         }
 
         migrateSupermodelIni(File(File(internalUserRoot, "Config"), "Supermodel.ini"))
+
+        installMultiCore(context, internalUserRoot)
+        installFlyers(context, File(internalUserRoot, "Flyers"))
+    }
+
+    // Bundled flyer scans (Model 1 and Model 2, as in Super2), copied out so
+    // the launcher loads them by path like the downloaded Model 3 flyers. A file
+    // already there is left alone.
+    private fun installFlyers(context: Context, dest: File) {
+        val names = runCatching { context.assets.list("flyers") }.getOrNull() ?: return
+        if (names.isEmpty()) return
+        dest.mkdirs()
+        for (name in names) {
+            val out = File(dest, name)
+            if (out.exists()) continue
+            runCatching {
+                context.assets.open("flyers/$name").use { input ->
+                    out.outputStream().use { input.copyTo(it) }
+                }
+            }
+        }
+    }
+
+    // The second core's folder (MultiCore/: Config, Assets, NVRAM, Saves), from
+    // the APK's MultiCore assets, which the build copies from Cores/Supermodel.
+    // As above, user files are kept, except Games.xml: it describes the ROM sets
+    // this core build expects, so it always matches the APK's.
+    private fun installMultiCore(context: Context, internalUserRoot: File) {
+        val root = MultiCore.dataRoot(internalUserRoot)
+        copyAssetTree(context, MultiCore.ASSETS_DIR, root)
+        File(root, "NVRAM").mkdirs()
+        File(root, "Saves").mkdirs()
+
+        val gamesXmlAsset = "${MultiCore.ASSETS_DIR}/Config/Games.xml"
+        val gamesXml = MultiCore.gamesXml(internalUserRoot)
+        runCatching {
+            val bundled = context.assets.open(gamesXmlAsset).use { it.readBytes() }
+            if (!gamesXml.exists() || !gamesXml.readBytes().contentEquals(bundled)) {
+                gamesXml.parentFile?.mkdirs()
+                gamesXml.writeBytes(bundled)
+            }
+        }
     }
 
     private fun copyAssetTree(context: Context, assetPath: String, dest: File) {

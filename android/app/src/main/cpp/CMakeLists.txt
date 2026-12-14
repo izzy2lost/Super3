@@ -181,3 +181,7 @@ target_link_libraries(super3 PRIVATE
   SDL2::SDL2 # present when SUPER3_FETCH_SDL2 is ON
   ${SDL2_NET_TARGET}
 )
+
+# --- Second core: Model 1, Model 2 and System 32 (libsupermodel_multi.so) ---
+# A separate library from Cores/Supermodel; nothing above changes for it.
+add_subdirectory(multicore)

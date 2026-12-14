@@ -17,6 +17,10 @@ import kotlin.concurrent.thread
 class IniEditorActivity : AppCompatActivity() {
     companion object {
         const val EXTRA_TREE_URI = "treeUri"
+
+        // Optional: a folder of the data folder holding another Config/Supermodel.ini
+        // (MultiCore.DIR: the Model 1/2 and System 32 core's)
+        const val EXTRA_SUBDIR = "subdir"
     }
 
     private lateinit var toolbar: MaterialToolbar
@@ -24,6 +28,7 @@ class IniEditorActivity : AppCompatActivity() {
     private lateinit var editor: EditText
 
     private var iniDoc: DocumentFile? = null
+    private var subdir: String? = null
     private var suppressDirty = false
     private var dirty = false
     private var busy = false
@@ -70,7 +75,9 @@ class IniEditorActivity : AppCompatActivity() {
             finish()
             return
         }
-        pathText.text = "Editing: Config/Supermodel.ini\nData folder: $treeUri"
+        subdir = intent.getStringExtra(EXTRA_SUBDIR)?.takeIf { it.isNotBlank() }
+        val shown = if (subdir == null) "Config/Supermodel.ini" else "$subdir/Config/Supermodel.ini"
+        pathText.text = "Editing: $shown\nData folder: $treeUri"
         loadIni(treeUri)
     }
 
@@ -96,7 +103,7 @@ class IniEditorActivity : AppCompatActivity() {
     private fun loadIni(treeUri: Uri) {
         setBusy(true, "Loading...")
         thread(name = "Super3IniLoad") {
-            val doc = IniDocumentStore.ensureIniDocument(this, treeUri)
+            val doc = IniDocumentStore.ensureIniDocument(this, treeUri, subdir)
             val text = doc?.let { IniDocumentStore.readIniText(this, it) }
             runOnUiThread {
                 if (doc == null || text == null) {

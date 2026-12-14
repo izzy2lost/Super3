@@ -115,6 +115,26 @@
               app:layout_constraintTop_toTopOf="parent" />
           </androidx.constraintlayout.widget.ConstraintLayout>
 
+          <!-- System tabs: All, Model 3, Model 2, ... (MainActivity adds the chips) -->
+          <HorizontalScrollView
+            android:id="@+id/system_filter_scroll"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:layout_marginBottom="4dp"
+            android:scrollbars="none"
+            android:visibility="gone">
+
+            <com.google.android.material.chip.ChipGroup
+              android:id="@+id/system_filter"
+              android:layout_width="wrap_content"
+              android:layout_height="wrap_content"
+              app:chipSpacingHorizontal="8dp"
+              app:selectionRequired="true"
+              app:singleLine="true"
+              app:singleSelection="true" />
+          </HorizontalScrollView>
+
         </LinearLayout>
 
       </com.google.android.material.appbar.MaterialToolbar>

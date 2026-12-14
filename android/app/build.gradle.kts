@@ -22,7 +22,7 @@ android {
   namespace = "com.izzy2lost.super3"
   compileSdk = 36
   buildToolsVersion = "36.1.0"
-  ndkVersion = "29.0.14206865"
+  ndkVersion = "30.0.15729638"
 
   defaultConfig {
     applicationId = "com.izzy2lost.super3"
@@ -87,6 +87,32 @@ android {
     targetCompatibility = JavaVersion.VERSION_21
   }
 }
+
+// The second core's files (Model 1, Model 2, System 32), as APK assets under
+// MultiCore/: Games.xml, Music.xml and Overlays from Cores/Supermodel/Config,
+// its Assets, plus Android's own Supermodel.ini and controller database.
+// Copied at build time so they always match the core that is built.
+val multiCoreAssetsDir = layout.buildDirectory.dir("generated/multiCoreAssets")
+val copyMultiCoreAssets by tasks.registering(Sync::class) {
+  val core = rootProject.file("../Cores/Supermodel")
+  into(multiCoreAssetsDir)
+  from(File(core, "Config")) {
+    include("Games.xml", "Music.xml", "Overlays/**")
+    into("MultiCore/Config")
+  }
+  from(File(core, "Assets")) {
+    into("MultiCore/Assets")
+  }
+  from(file("src/multicore/Supermodel.ini")) {
+    into("MultiCore/Config")
+  }
+  from(file("src/main/assets/Config/gamecontrollerdb.txt")) {
+    into("MultiCore/Config")
+  }
+}
+
+android.sourceSets.getByName("main").assets.srcDir(multiCoreAssetsDir)
+tasks.named("preBuild") { dependsOn(copyMultiCoreAssets) }
 
 kotlin {
   compilerOptions {

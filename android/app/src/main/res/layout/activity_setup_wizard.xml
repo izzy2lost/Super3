@@ -69,148 +69,51 @@
             android:textAppearance="@style/TextAppearance.Material3.BodyMedium"
             android:textColor="?attr/colorOnSurfaceVariant" />
 
-          <FrameLayout
-            android:id="@+id/setup_pages"
+          <LinearLayout
+            android:id="@+id/page_folders"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="18dp">
+            android:layout_marginTop="18dp"
+            android:orientation="vertical">
 
-            <LinearLayout
-              android:id="@+id/page_games"
+            <ImageView
+              android:layout_width="40dp"
+              android:layout_height="40dp"
+              android:layout_gravity="center_horizontal"
+              android:contentDescription="@string/setup_games_title"
+              android:src="@drawable/stadia_controller_24px"
+              android:tint="@color/brand_blue" />
+
+            <TextView
+              android:id="@+id/setup_games_title"
+              android:layout_width="wrap_content"
+              android:layout_height="wrap_content"
+              android:layout_marginTop="8dp"
+              android:text="@string/setup_games_title"
+              android:textAppearance="@style/TextAppearance.Material3.TitleLarge" />
+
+            <TextView
+              android:id="@+id/setup_games_body"
               android:layout_width="match_parent"
               android:layout_height="wrap_content"
-              android:orientation="vertical">
+              android:layout_marginTop="8dp"
+              android:text="@string/setup_games_body"
+              android:textAppearance="@style/TextAppearance.Material3.BodyMedium"
+              android:textColor="?attr/colorOnSurfaceVariant" />
 
-              <ImageView
-                android:layout_width="40dp"
-                android:layout_height="40dp"
-                android:layout_gravity="center_horizontal"
-                android:contentDescription="@string/setup_games_title"
-                android:src="@drawable/stadia_controller_24px"
-                android:tint="@color/brand_blue" />
-
-              <TextView
-                android:id="@+id/setup_games_title"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:text="@string/setup_games_title"
-                android:textAppearance="@style/TextAppearance.Material3.TitleLarge" />
-
-              <TextView
-                android:id="@+id/setup_games_body"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:text="@string/setup_games_body"
-                android:textAppearance="@style/TextAppearance.Material3.BodyMedium"
-                android:textColor="?attr/colorOnSurfaceVariant" />
-
-              <com.google.android.material.button.MaterialButton
-                android:id="@+id/btn_pick_games_folder"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="16dp"
-                android:text="@string/setup_pick_games"
-                app:icon="@drawable/stadia_controller_24px"
-                app:iconGravity="textStart"
-                app:iconPadding="8dp" />
-
-              <TextView
-                android:id="@+id/games_path_text"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
-                android:background="@drawable/setup_wizard_path_background"
-                android:ellipsize="end"
-                android:maxLines="2"
-                android:text="@string/setup_not_set"
-                android:textAppearance="@style/TextAppearance.Material3.BodySmall"
-                android:textColor="?attr/colorOnSurfaceVariant" />
-            </LinearLayout>
-
+            <!-- One row per system (SetupWizardActivity): its folders and an Add button -->
             <LinearLayout
-              android:id="@+id/page_data"
+              android:id="@+id/system_folders"
               android:layout_width="match_parent"
               android:layout_height="wrap_content"
-              android:orientation="vertical"
-              android:visibility="gone">
-
-              <ImageView
-                android:layout_width="40dp"
-                android:layout_height="40dp"
-                android:layout_gravity="center_horizontal"
-                android:contentDescription="@string/setup_data_title"
-                android:src="@drawable/data_table_24px"
-                android:tint="@color/brand_blue" />
-
-              <TextView
-                android:id="@+id/setup_data_title"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:text="@string/setup_data_title"
-                android:textAppearance="@style/TextAppearance.Material3.TitleLarge" />
-
-              <TextView
-                android:id="@+id/setup_data_body"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:text="@string/setup_data_body"
-                android:textAppearance="@style/TextAppearance.Material3.BodyMedium"
-                android:textColor="?attr/colorOnSurfaceVariant" />
-
-              <com.google.android.material.button.MaterialButton
-                android:id="@+id/btn_pick_data_folder"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="16dp"
-                android:text="@string/setup_pick_data"
-                app:icon="@drawable/data_table_24px"
-                app:iconGravity="textStart"
-                app:iconPadding="8dp" />
-
-              <TextView
-                android:id="@+id/data_path_text"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
-                android:background="@drawable/setup_wizard_path_background"
-                android:ellipsize="end"
-                android:maxLines="2"
-                android:text="@string/setup_not_set"
-                android:textAppearance="@style/TextAppearance.Material3.BodySmall"
-                android:textColor="?attr/colorOnSurfaceVariant" />
-            </LinearLayout>
-          </FrameLayout>
+              android:layout_marginTop="8dp"
+              android:orientation="vertical" />
+          </LinearLayout>
 
           <Space
             android:layout_width="match_parent"
             android:layout_height="0dp"
             android:layout_weight="1" />
-
-          <LinearLayout
-            android:id="@+id/setup_step_indicator"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_gravity="center_horizontal"
-            android:layout_marginTop="20dp"
-            android:orientation="horizontal">
-
-            <View
-              android:id="@+id/step_indicator_games"
-              android:layout_width="36dp"
-              android:layout_height="6dp"
-              android:background="@drawable/setup_wizard_indicator_active" />
-
-            <View
-              android:id="@+id/step_indicator_data"
-              android:layout_width="36dp"
-              android:layout_height="6dp"
-              android:layout_marginStart="8dp"
-              android:background="@drawable/setup_wizard_indicator_inactive" />
-          </LinearLayout>
 
           <LinearLayout
             android:id="@+id/setup_nav_buttons"
@@ -220,20 +123,10 @@
             android:orientation="horizontal">
 
             <com.google.android.material.button.MaterialButton
-              android:id="@+id/btn_wizard_back"
-              style="?attr/materialButtonOutlinedStyle"
-              android:layout_width="0dp"
-              android:layout_height="wrap_content"
-              android:layout_weight="1"
-              android:text="@string/setup_back" />
-
-            <com.google.android.material.button.MaterialButton
               android:id="@+id/btn_wizard_next"
-              android:layout_width="0dp"
+              android:layout_width="match_parent"
               android:layout_height="wrap_content"
-              android:layout_marginStart="12dp"
-              android:layout_weight="1"
-              android:text="@string/setup_next" />
+              android:text="@string/setup_finish" />
           </LinearLayout>
         </LinearLayout>
       </com.google.android.material.card.MaterialCardView>

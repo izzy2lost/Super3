@@ -6,15 +6,20 @@ import androidx.documentfile.provider.DocumentFile
 import java.io.File
 
 object IniDocumentStore {
-    fun ensureIniDocument(context: Context, treeUri: Uri): DocumentFile? {
+    // subdir: null for the Model 3 core's Config/Supermodel.ini, MultiCore.DIR
+    // for the second core's MultiCore/Config/Supermodel.ini
+    fun ensureIniDocument(context: Context, treeUri: Uri, subdir: String? = null): DocumentFile? {
         val tree = DocumentFile.fromTreeUri(context, treeUri) ?: return null
+        val base =
+            if (subdir == null) tree
+            else tree.findFile(subdir)?.takeIf { it.isDirectory } ?: tree.createDirectory(subdir) ?: return null
         val configDir =
-            tree.findFile("Config")?.takeIf { it.isDirectory } ?: tree.createDirectory("Config") ?: return null
+            base.findFile("Config")?.takeIf { it.isDirectory } ?: base.createDirectory("Config") ?: return null
         val existing = findBestIniDoc(configDir)
         if (existing != null) return existing
 
         val created = configDir.createFile("application/octet-stream", "Supermodel.ini") ?: return null
-        seedIniDocument(context, created)
+        seedIniDocument(context, created, subdir)
         return created
     }
 
@@ -83,12 +88,13 @@ object IniDocumentStore {
         return best
     }
 
-    private fun seedIniDocument(context: Context, doc: DocumentFile) {
-        val internal = File(File(context.getExternalFilesDir(null), "super3/Config"), "Supermodel.ini")
+    private fun seedIniDocument(context: Context, doc: DocumentFile, subdir: String?) {
+        val prefix = if (subdir == null) "" else "$subdir/"
+        val internal = File(File(context.getExternalFilesDir(null), "super3/${prefix}Config"), "Supermodel.ini")
         val input =
             when {
                 internal.exists() -> runCatching { internal.inputStream() }.getOrNull()
-                else -> runCatching { context.assets.open("Config/Supermodel.ini") }.getOrNull()
+                else -> runCatching { context.assets.open("${prefix}Config/Supermodel.ini") }.getOrNull()
             }
         if (input == null) return
         input.use { ins ->

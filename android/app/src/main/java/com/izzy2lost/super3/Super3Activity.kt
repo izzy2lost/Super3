@@ -24,6 +24,8 @@ import android.widget.ImageButton
 import android.widget.LinearLayout
 import android.widget.RelativeLayout
 import android.view.SurfaceView
+import android.window.OnBackInvokedCallback
+import android.window.OnBackInvokedDispatcher
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
@@ -41,8 +43,9 @@ import org.libsdl.app.SDLActivity
 /**
  * SDL-driven activity shell. SDLActivity handles loading SDL2 and the native
  * library specified by SDL_MAIN_LIBRARY (set to "super3" in the manifest).
+ * Runs Model 3 games; [MultiCoreActivity] reuses it for the second core.
  */
-class Super3Activity : SDLActivity() {
+open class Super3Activity : SDLActivity() {
     private companion object {
         private const val COMBO_WINDOW_MS = 120L
     }
@@ -54,6 +57,7 @@ class Super3Activity : SDLActivity() {
     private var gyroSteeringEnabled: Boolean = false
     private var menuPaused = false
     private var quickMenuOpen = false
+    private var backInvokedCallback: Any? = null
     private var saveDialogOpen = false
     private var exitDialogOpen = false
     private var userPaused = false
@@ -90,6 +94,16 @@ class Super3Activity : SDLActivity() {
         val screenshotPath: String?,
     )
 
+    /** True for [MultiCoreActivity] (Model 1, Model 2, System 32): hides the Model 3 only options. */
+    protected open val isMultiCore: Boolean = false
+
+    /** Folders of the internal user root copied back to the user's data folder when the game stops. */
+    protected open val userSyncDirs: List<String> = UserDataSync.DIRS_GAME_SYNC
+
+    /** The copy to the user's data folder that onStop() started, if any. */
+    @Volatile
+    protected var userSyncThread: Thread? = null
+
     override fun getLibraries(): Array<String> = arrayOf(
         "SDL2",
         "SDL2_net",
@@ -112,6 +126,17 @@ class Super3Activity : SDLActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
+        // Apps targeting Android 16 get predictive back: the system no longer
+        // sends KEYCODE_BACK or calls onBackPressed() for the back gesture/button,
+        // and without a callback it just finishes the activity (exits the game).
+        // Route it to the quick menu instead. Dialogs have their own windows, so
+        // this only fires while the game itself has focus.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val callback = OnBackInvokedCallback { handleBackPress() }
+            backInvokedCallback = callback
+            onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, callback)
+        }
 
         overlayControlsEnabled = prefs.getBoolean("overlay_controls_enabled", true)
         gyroSteeringEnabled = prefs.getBoolean("gyro_steering_enabled", false)
@@ -727,6 +752,10 @@ class Super3Activity : SDLActivity() {
     }
 
     override fun onDestroy() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            (backInvokedCallback as? OnBackInvokedCallback)?.let { onBackInvokedDispatcher.unregisterOnBackInvokedCallback(it) }
+            backInvokedCallback = null
+        }
         stopGyroSteering()
         overlayView?.let { v ->
             (v.parent as? ViewGroup)?.removeView(v)
@@ -759,8 +788,9 @@ class Super3Activity : SDLActivity() {
         val uriStr = getSharedPreferences("super3_prefs", MODE_PRIVATE).getString("userTreeUri", null) ?: return
         val treeUri = Uri.parse(uriStr)
         val internalRoot = File(getExternalFilesDir(null), "super3")
-        thread(name = "Super3UserSync") {
-            UserDataSync.syncInternalIntoTree(this, internalRoot, treeUri, UserDataSync.DIRS_GAME_SYNC)
+        val dirs = userSyncDirs
+        userSyncThread = thread(name = "Super3UserSync") {
+            UserDataSync.syncInternalIntoTree(this, internalRoot, treeUri, dirs)
         }
     }
 
@@ -800,6 +830,11 @@ class Super3Activity : SDLActivity() {
         }
         btnDaytonaTiming.text =
             getString(if (legacy) R.string.timing_legacy_game else R.string.timing_new_game)
+        // Real3D timing: Model 3 only
+        if (isMultiCore) {
+            btnDaytonaTiming.visibility = View.GONE
+            dialogView.findViewById<View>(R.id.timing_note)?.visibility = View.GONE
+        }
 
         val dialog = MaterialAlertDialogBuilder(
             this,
@@ -1036,12 +1071,13 @@ class Super3Activity : SDLActivity() {
                 }
 
                 if (!comboTriggered && comboStartDown && comboSelectDown) {
-                    val delta = kotlin.math.abs(comboStartDownTime - comboSelectDownTime)
-                    if (delta <= COMBO_WINDOW_MS) {
-                        comboTriggered = true
-                        cancelPendingComboDispatches()
-                        showQuickOptionsMenu()
-                    }
+                    // Both held, however far apart they were pressed. A button
+                    // that already reached the game (held past COMBO_WINDOW_MS)
+                    // gets its release now, or it would stay stuck down.
+                    comboTriggered = true
+                    releaseDispatchedComboButtons(event)
+                    cancelPendingComboDispatches()
+                    showQuickOptionsMenu()
                 }
                 return true
             }
@@ -1099,6 +1135,15 @@ class Super3Activity : SDLActivity() {
             }
             else -> return true
         }
+    }
+
+    private fun releaseDispatchedComboButtons(template: KeyEvent) {
+        fun release(keyCode: Int) {
+            deliverToSdl(KeyEvent(template.downTime, template.eventTime, KeyEvent.ACTION_UP, keyCode, 0,
+                template.metaState, template.deviceId, template.scanCode, template.flags, template.source))
+        }
+        if (comboStartDispatched) release(KeyEvent.KEYCODE_BUTTON_START)
+        if (comboSelectDispatched) release(KeyEvent.KEYCODE_BUTTON_SELECT)
     }
 
     private fun cancelPendingComboDispatches() {

@@ -63,5 +63,19 @@
         android:value="super3" />
     </activity>
 
+    <!-- Model 1, Model 2 and System 32 games: the second core
+         (libsupermodel_multi.so), in its own process so it never shares one
+         with the Model 3 core -->
+    <activity
+      android:name=".MultiCoreActivity"
+      android:process=":multicore"
+      android:screenOrientation="sensorLandscape"
+      android:exported="false">
+
+      <meta-data
+        android:name="SDL_MAIN_LIBRARY"
+        android:value="supermodel_multi" />
+    </activity>
+
   </application>
 </manifest>

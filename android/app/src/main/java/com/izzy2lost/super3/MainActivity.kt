@@ -26,6 +26,8 @@ import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.appbar.MaterialToolbar
 import com.google.android.material.button.MaterialButton
+import com.google.android.material.chip.Chip
+import com.google.android.material.chip.ChipGroup
 import com.google.android.material.color.MaterialColors
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.navigation.NavigationView
@@ -67,11 +69,20 @@ class MainActivity : AppCompatActivity() {
 
     private lateinit var gamesAdapter: GamesAdapter
 
-    private var gamesTreeUri: Uri? = null
     private var userTreeUri: Uri? = null
 
+    // Model 3 games (Config/Games.xml) and the second core's Model 1, Model 2
+    // and System 32 games (MultiCore/Config/Games.xml)
     private var games: List<GameDef> = emptyList()
-    private var zipDocs: Map<String, DocumentFile> = emptyMap()
+    private var multiGames: List<GameDef> = emptyList()
+
+    // Each system's ZIPs (by set name) from its game folders (GameFolders)
+    private var zipsBySystem: Map<GameSystem, Map<String, DocumentFile>> = emptyMap()
+
+    private lateinit var systemFilterScroll: View
+    private lateinit var systemFilter: ChipGroup
+    private var systemFilterValue: GameSystem? = null   // null: all systems
+    private var pendingFolderSystem: GameSystem? = null
     private var viewMode: GameListViewMode = GameListViewMode.FLYERS
 
     @Volatile
@@ -146,13 +157,16 @@ class MainActivity : AppCompatActivity() {
             ResolutionOption("8x", 3968, 3072),
         )
 
+    // Adds a game folder to pendingFolderSystem (the Game folders dialog)
     private val pickGamesFolder =
         registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
-            if (uri != null) {
+            val system = pendingFolderSystem
+            pendingFolderSystem = null
+            if (uri != null && system != null) {
                 persistTreePermission(uri)
-                gamesTreeUri = uri
-                prefs.edit().putString("gamesTreeUri", uri.toString()).apply()
+                GameFolders.add(this, system, uri)
                 refreshUi()
+                showSystemFolders(system)
             }
         }
 
@@ -171,9 +185,7 @@ class MainActivity : AppCompatActivity() {
         applyThemeFromPrefs()
         pendingRomLaunch = parseRomLaunchIntent(intent)
         if (!prefs.getBoolean("setup_complete", false)) {
-            val hasGames = prefs.getString("gamesTreeUri", null) != null
-            val hasData = prefs.getString("userTreeUri", null) != null
-            if (hasGames && hasData) {
+            if (GameFolders.hasAny(this)) {
                 prefs.edit().putBoolean("setup_complete", true).apply()
             } else if (pendingRomLaunch == null) {
                 startActivity(Intent(this, SetupWizardActivity::class.java))
@@ -193,6 +205,8 @@ class MainActivity : AppCompatActivity() {
         btnViewMode = findViewById(R.id.btn_view_mode)
         btnThemeToggle = findViewById(R.id.btn_theme_toggle)
         gamesList = findViewById(R.id.games_list)
+        systemFilterScroll = findViewById(R.id.system_filter_scroll)
+        systemFilter = findViewById(R.id.system_filter)
         searchResultsList = findViewById(R.id.search_results_list)
 
         // Get views from the navigation header
@@ -217,6 +231,7 @@ class MainActivity : AppCompatActivity() {
         val btnGyroSensitivity: MaterialButton = headerView.findViewById(R.id.btn_gyro_sensitivity)
         val btnEditSupermodelIni: MaterialButton = headerView.findViewById(R.id.btn_edit_supermodel_ini)
         val btnControllerMapping: MaterialButton = headerView.findViewById(R.id.btn_controller_mapping)
+        val btnEditMultiCoreIni: MaterialButton = headerView.findViewById(R.id.btn_edit_multicore_ini)
 
         gamesAdapter =
             GamesAdapter(
@@ -241,7 +256,10 @@ class MainActivity : AppCompatActivity() {
             showAboutDialog()
         }
 
-        btnPickGamesFolder.setOnClickListener { pickGamesFolder.launch(null) }
+        btnPickGamesFolder.setOnClickListener {
+            drawerLayout.closeDrawer(GravityCompat.START)
+            showGameFolders()
+        }
         btnPickUserFolder.setOnClickListener { pickUserFolder.launch(null) }
         btnRescan.setOnClickListener { refreshUi() }
 
@@ -273,6 +291,11 @@ class MainActivity : AppCompatActivity() {
         btnControllerMapping.setOnClickListener {
             drawerLayout.closeDrawer(GravityCompat.START)
             openControllerMapping(null)
+        }
+
+        btnEditMultiCoreIni.setOnClickListener {
+            drawerLayout.closeDrawer(GravityCompat.START)
+            openMultiCoreIniEditor()
         }
 
         bindVideoSettingsUi()
@@ -358,6 +381,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         viewMode = loadViewMode()
+        systemFilterValue = prefs.getString("system_filter", null)?.let { id -> GameSystem.entries.firstOrNull { it.id == id } }
         btnViewMode.setOnClickListener {
             viewMode =
                 when (viewMode) {
@@ -373,6 +397,7 @@ class MainActivity : AppCompatActivity() {
 
         loadPrefs()
         games = GameXml.parseGamesXmlFromAssets(this)
+        multiGames = GameXml.parseMultiCoreGamesFromAssets(this)
 
         AssetInstaller.ensureInstalled(this, internalUserRoot())
 
@@ -456,6 +481,15 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showGameSettings(game: GameDef) {
+        if (MultiCore.isMultiCoreGame(game)) {
+            // The controller mapping screen knows the Model 3 inputs only; the
+            // second core's settings are in its own Supermodel.ini
+            MaterialAlertDialogBuilder(this)
+                .setTitle(game.displayName)
+                .setItems(arrayOf(getString(R.string.multicore_edit_ini))) { _, _ -> openMultiCoreIniEditor() }
+                .show()
+            return
+        }
         val options = arrayOf("Controller mapping")
         MaterialAlertDialogBuilder(this)
             .setTitle(game.displayName)
@@ -530,11 +564,34 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         applyImmersiveMode()
+        reloadPrefsFromOtherProcesses()
+    }
+
+    // Model 1/2 and System 32 games run in their own process (MultiCoreActivity),
+    // whose quick menu writes some of these settings (touch controls, gyro,
+    // save slot). Asking with MODE_MULTI_PROCESS makes this process re-read the
+    // file when it changed, so the cached settings everyone here uses are current.
+    @Suppress("DEPRECATION")
+    private fun reloadPrefsFromOtherProcesses() {
+        getSharedPreferences("super3_prefs", MODE_MULTI_PROCESS)
     }
 
     private fun loadPrefs() {
-        gamesTreeUri = prefs.getString("gamesTreeUri", null)?.let(Uri::parse)
         userTreeUri = prefs.getString("userTreeUri", null)?.let(Uri::parse)
+    }
+
+    private fun openMultiCoreIniEditor() {
+        val tree = userTreeUri
+        if (tree == null) {
+            Toast.makeText(this, "Pick a data folder first", Toast.LENGTH_SHORT).show()
+            return
+        }
+        startActivity(
+            Intent(this, IniEditorActivity::class.java).apply {
+                putExtra(IniEditorActivity.EXTRA_TREE_URI, tree.toString())
+                putExtra(IniEditorActivity.EXTRA_SUBDIR, MultiCore.DIR)
+            },
+        )
     }
 
     private fun internalUserRoot(): File {
@@ -586,7 +643,7 @@ class MainActivity : AppCompatActivity() {
                 GameListViewMode.FLYERS -> "Flyer view"
             }
 
-        gamesAdapter.submitList(buildItems(games, zipDocs, flyersDir()))
+        submitItems(buildAllItems(zipsBySystem))
     }
 
     private fun ensureFlyersSynced() {
@@ -635,7 +692,7 @@ class MainActivity : AppCompatActivity() {
                 prefs.edit().putLong("flyers_sync_last_ms", now).apply()
 
                 if (sync.downloaded > 0) {
-                    gamesAdapter.submitList(buildItems(games, zipDocs, dir))
+                    submitItems(buildAllItems(zipsBySystem))
                 }
             }
         }
@@ -1178,13 +1235,18 @@ class MainActivity : AppCompatActivity() {
             games = GameXml.parseGamesXmlFromAssets(this)
         }
 
+        if (multiGames.isEmpty()) {
+            multiGames = GameXml.parseMultiCoreGamesFromAssets(this)
+        }
+
         val explicitName = extractGameNameExtra(intent)
-        val explicitDef =
-            explicitName?.let { name ->
-                games.firstOrNull { it.name.equals(name, ignoreCase = true) }
-            }
-        val baseDef = games.firstOrNull { it.name.equals(info.baseName, ignoreCase = true) }
+        fun find(name: String): GameDef? =
+            games.firstOrNull { it.name.equals(name, ignoreCase = true) }
+                ?: multiGames.firstOrNull { it.name.equals(name, ignoreCase = true) }
+        val explicitDef = explicitName?.let { find(it) }
+        val baseDef = find(info.baseName)
         val gameDef = explicitDef ?: baseDef
+        val multi = gameDef != null && MultiCore.isMultiCoreGame(gameDef)
         val gameName = gameDef?.name ?: info.baseName
         val displayName = gameDef?.displayName ?: gameName
         updateStatus("Preparing $displayName...")
@@ -1194,14 +1256,16 @@ class MainActivity : AppCompatActivity() {
                 val internalRoot = internalUserRoot()
                 val userUri = userTreeUri
                 if (userUri != null) {
-                    UserDataSync.syncFromTreeIntoInternal(this, userUri, internalRoot, UserDataSync.DIRS_GAME_SYNC)
+                    val dirs = if (multi) listOf(MultiCore.DIR) else UserDataSync.DIRS_GAME_SYNC
+                    UserDataSync.syncFromTreeIntoInternal(this, userUri, internalRoot, dirs)
                 }
 
                 AssetInstaller.ensureInstalled(this, internalRoot)
 
-                val cacheDir = File(internalRoot, "romcache")
-                val required = gameDef?.let { resolveRequiredRomZips(it) } ?: listOf(info.baseName)
-                val docMap = if (gamesTreeUri != null) scanZipDocs(gamesTreeUri) else emptyMap()
+                val cacheDir = if (multi) File(File(internalRoot, "romcache"), MultiCore.DIR) else File(internalRoot, "romcache")
+                val required = gameDef?.let { resolveRequiredRomZips(it, if (multi) multiGames else games) } ?: listOf(info.baseName)
+                val system = gameDef?.let { GameSystem.of(it) } ?: GameSystem.MODEL3
+                val docMap = scanSystemFolders(mapOf(system to GameFolders.get(this, system)))[system].orEmpty()
                 val dirMap = info.file?.parentFile?.let { scanZipFilesInDir(it) } ?: emptyMap()
                 val docMapLower = docMap.mapKeys { it.key.lowercase() }
                 val dirMapLower = dirMap.mapKeys { it.key.lowercase() }
@@ -1247,12 +1311,15 @@ class MainActivity : AppCompatActivity() {
                 }
 
                 val romPath = mainOut.absolutePath
-                val gamesXmlPath = File(internalRoot, "Config/Games.xml").absolutePath
-                val userDataRoot = internalRoot.absolutePath
+                val gamesXmlPath =
+                    if (multi) MultiCore.gamesXml(internalRoot).absolutePath
+                    else File(internalRoot, "Config/Games.xml").absolutePath
+                val userDataRoot = if (multi) MultiCore.dataRoot(internalRoot).absolutePath else internalRoot.absolutePath
+                val activity = if (multi) MultiCoreActivity::class.java else Super3Activity::class.java
 
                 runOnUiThread {
                     val launch =
-                        Intent(this, Super3Activity::class.java).apply {
+                        Intent(this, activity).apply {
                             putExtra("romZipPath", romPath)
                             putExtra("gameName", gameName)
                             putExtra("gamesXmlPath", gamesXmlPath)
@@ -1267,13 +1334,13 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun refreshUi() {
-        gamesFolderText.text = "Games folder: ${gamesTreeUri?.toString() ?: "Not set"}"
+        gamesFolderText.text = "Game folders: ${GameFolders.all(this).values.sumOf { it.size }}"
         userFolderText.text = "Data folder: ${userTreeUri?.toString() ?: "Not set"}"
-        val gamesUri = gamesTreeUri
-        if (gamesUri == null) {
-            zipDocs = emptyMap()
-            gamesAdapter.submitList(buildItems(games, zipDocs, flyersDir()))
-            statusText.text = "Games folder not set. Tap \"Games folder\" to choose."
+        val folders = GameFolders.all(this)
+        if (folders.values.all { it.isEmpty() }) {
+            zipsBySystem = emptyMap()
+            submitItems(buildAllItems(zipsBySystem))
+            statusText.text = "No game folders. Tap \"Game folders\" to add one."
             scanning = false
             return
         }
@@ -1287,15 +1354,124 @@ class MainActivity : AppCompatActivity() {
             if (userUri != null) {
                 UserDataSync.syncFromTreeIntoInternal(this, userUri, internalUserRoot(), listOf("Flyers"))
             }
-            val zips = scanZipDocs(gamesUri)
-            val items = buildItems(games, zips, flyersDir())
+            val zips = scanSystemFolders(folders)
+            val items = buildAllItems(zips)
             runOnUiThread {
-                zipDocs = zips
-                gamesAdapter.submitList(items)
-                statusText.text = "Found ${zipDocs.size} ZIP(s). Tap a game to launch."
+                zipsBySystem = zips
+                submitItems(items)
+                val total = zips.values.flatMap { it.values }.map { it.uri }.toSet().size
+                statusText.text = "Found $total ZIP(s). Tap a game to launch."
                 scanning = false
             }
         }
+    }
+
+    // Each system's ZIPs, from all its folders (a folder several systems
+    // share is listed once). The first folder holding a set wins.
+    private fun scanSystemFolders(folders: Map<GameSystem, List<Uri>>): Map<GameSystem, Map<String, DocumentFile>> {
+        val byFolder = HashMap<Uri, Map<String, DocumentFile>>()
+        return folders.mapValues { (_, uris) ->
+            val merged = LinkedHashMap<String, DocumentFile>()
+            for (uri in uris) {
+                val zips = byFolder.getOrPut(uri) { runCatching { scanZipDocs(uri) }.getOrDefault(emptyMap()) }
+                for ((name, doc) in zips) merged.putIfAbsent(name, doc)
+            }
+            merged
+        }
+    }
+
+    // The Model 3 games, and the games of every other system that has a game
+    // folder, in one list
+    private fun buildAllItems(zips: Map<GameSystem, Map<String, DocumentFile>>): List<GameItem> {
+        val flyers = flyersDir()
+        val folders = GameFolders.all(this)
+        val items = ArrayList(buildItems(games, zips[GameSystem.MODEL3].orEmpty(), flyers))
+        for (system in GameSystem.entries) {
+            if (!system.isMultiCore || folders[system].isNullOrEmpty()) continue
+            val list = multiGames.filter { GameSystem.of(it) == system }
+            items += buildItems(list, zips[system].orEmpty(), flyers)
+        }
+        return sortGameItems(items)
+    }
+
+    private fun submitItems(items: List<GameItem>) {
+        gamesAdapter.submitList(items)
+        updateSystemFilter(items)
+    }
+
+    // The system tabs above the list: All, then each system that has games in it
+    private fun updateSystemFilter(items: List<GameItem>) {
+        val present = items.map { GameSystem.of(it.game) }.toSet()
+        val systems = GameSystem.entries.filter { it in present }
+        if (systemFilterValue != null && systemFilterValue !in systems) systemFilterValue = null
+        systemFilterScroll.visibility = if (systems.size > 1) View.VISIBLE else View.GONE
+        gamesAdapter.setSystemFilter(if (systems.size > 1) systemFilterValue else null)
+
+        systemFilter.setOnCheckedStateChangeListener(null)
+        systemFilter.removeAllViews()
+        fun addChip(label: String, system: GameSystem?) {
+            val chip =
+                Chip(this).apply {
+                    id = View.generateViewId()
+                    text = label
+                    isCheckable = true
+                    isCheckedIconVisible = false
+                    tag = system
+                }
+            systemFilter.addView(chip)
+            if (system == systemFilterValue) systemFilter.check(chip.id)
+        }
+        addChip(getString(R.string.filter_all), null)
+        systems.forEach { addChip(it.label, it) }
+        systemFilter.setOnCheckedStateChangeListener { group, checkedIds ->
+            val chip = checkedIds.firstOrNull()?.let { group.findViewById<Chip>(it) }
+            systemFilterValue = chip?.tag as? GameSystem
+            prefs.edit().putString("system_filter", systemFilterValue?.id).apply()
+            gamesAdapter.setSystemFilter(systemFilterValue)
+            gamesList.scrollToPosition(0)
+        }
+    }
+
+    // Game folders: the systems, each with its folders
+    private fun showGameFolders() {
+        val systems = GameSystem.entries
+        val labels =
+            systems.map { system ->
+                val n = GameFolders.get(this, system).size
+                "${system.label} — " + if (n == 0) getString(R.string.folders_none) else "$n folder" + if (n == 1) "" else "s"
+            }.toTypedArray()
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.folders_title)
+            .setItems(labels) { _, which -> showSystemFolders(systems[which]) }
+            .setPositiveButton(android.R.string.ok, null)
+            .show()
+    }
+
+    private fun showSystemFolders(system: GameSystem) {
+        val folders = GameFolders.get(this, system)
+        val labels = (folders.map { GameFolders.displayName(this, it) } + getString(R.string.folders_add_folder)).toTypedArray()
+        MaterialAlertDialogBuilder(this)
+            .setTitle("${system.label} — ${getString(R.string.folders_title)}")
+            .setItems(labels) { _, which ->
+                if (which == folders.size) {
+                    pendingFolderSystem = system
+                    pickGamesFolder.launch(null)
+                } else {
+                    val uri = folders[which]
+                    MaterialAlertDialogBuilder(this)
+                        .setTitle(R.string.folders_remove_title)
+                        .setMessage(getString(R.string.folders_remove_body, labels[which], system.label))
+                        .setPositiveButton(R.string.folders_remove) { _, _ ->
+                            GameFolders.remove(this, system, uri)
+                            refreshUi()
+                            showSystemFolders(system)
+                        }
+                        .setNegativeButton(android.R.string.cancel) { _, _ -> showSystemFolders(system) }
+                        .show()
+                }
+            }
+            .setNegativeButton(R.string.setup_back) { _, _ -> showGameFolders() }
+            .show()
     }
 
     private fun scanZipDocs(treeUri: Uri?): Map<String, DocumentFile> {
@@ -1312,11 +1488,13 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun launchGame(game: GameDef) {
-        val gamesUri = gamesTreeUri
-        if (gamesUri == null) {
-            Toast.makeText(this, "Pick a games folder first", Toast.LENGTH_SHORT).show()
+        val system = GameSystem.of(game)
+        val multi = system.isMultiCore
+        if (GameFolders.get(this, system).isEmpty()) {
+            Toast.makeText(this, getString(R.string.folders_missing, system.label), Toast.LENGTH_SHORT).show()
             return
         }
+        val docs = zipsBySystem[system].orEmpty()
 
         statusText.text = "Preparing ${game.displayName}…"
 
@@ -1325,12 +1503,19 @@ class MainActivity : AppCompatActivity() {
             val userUri = userTreeUri
 
             if (userUri != null) {
-                UserDataSync.syncFromTreeIntoInternal(this, userUri, internalRoot, UserDataSync.DIRS_GAME_SYNC)
+                val dirs = if (multi) listOf(MultiCore.DIR) else UserDataSync.DIRS_GAME_SYNC
+                UserDataSync.syncFromTreeIntoInternal(this, userUri, internalRoot, dirs)
+            }
+            if (multi) {
+                // Its Config (Games.xml) and folders, if this is the first time
+                AssetInstaller.ensureInstalled(this, internalRoot)
             }
 
-            val cacheDir = File(internalRoot, "romcache")
-            val required = resolveRequiredRomZips(game)
-            val missing = required.filter { !zipDocs.containsKey(it) }
+            // Each core stages its zips in its own folder: the core looks for a
+            // parent set next to the game's zip
+            val cacheDir = if (multi) File(File(internalRoot, "romcache"), MultiCore.DIR) else File(internalRoot, "romcache")
+            val required = resolveRequiredRomZips(game, if (multi) multiGames else games)
+            val missing = required.filter { !docs.containsKey(it) }
             if (missing.isNotEmpty()) {
                 runOnUiThread {
                     statusText.text = "Missing required ZIP(s): ${missing.joinToString(", ")}"
@@ -1344,7 +1529,7 @@ class MainActivity : AppCompatActivity() {
             }
 
             for (zipBase in required) {
-                val doc = zipDocs[zipBase] ?: continue
+                val doc = docs[zipBase] ?: continue
                 val ok = copyDocToCacheIfNeeded(doc, File(cacheDir, "$zipBase.zip"))
                 if (!ok) {
                     runOnUiThread {
@@ -1356,11 +1541,14 @@ class MainActivity : AppCompatActivity() {
             }
 
             val romPath = File(cacheDir, "${game.name}.zip").absolutePath
-            val gamesXmlPath = File(internalRoot, "Config/Games.xml").absolutePath
-            val userDataRoot = internalRoot.absolutePath
+            val gamesXmlPath =
+                if (multi) MultiCore.gamesXml(internalRoot).absolutePath
+                else File(internalRoot, "Config/Games.xml").absolutePath
+            val userDataRoot = if (multi) MultiCore.dataRoot(internalRoot).absolutePath else internalRoot.absolutePath
+            val activity = if (multi) MultiCoreActivity::class.java else Super3Activity::class.java
 
             runOnUiThread {
-                val intent = Intent(this, Super3Activity::class.java).apply {
+                val intent = Intent(this, activity).apply {
                     putExtra("romZipPath", romPath)
                     putExtra("gameName", game.name)
                     putExtra("gamesXmlPath", gamesXmlPath)
@@ -1371,8 +1559,8 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun resolveRequiredRomZips(game: GameDef): List<String> {
-        val mapByName = games.associateBy { it.name }
+    private fun resolveRequiredRomZips(game: GameDef, list: List<GameDef> = games): List<String> {
+        val mapByName = list.associateBy { it.name }
         val required = ArrayList<String>(4)
         val visited = HashSet<String>(8)
 
@@ -1529,12 +1717,32 @@ private fun buildItems(games: List<GameDef>, zipDocs: Map<String, DocumentFile>,
         )
     }
 
-    return items.sortedWith(
+    return sortGameItems(items)
+}
+
+// Search: title, set name, version, or the system ("model 2", "model2", "system 32")
+private fun matchesSearch(item: GameItem, needleLc: String): Boolean {
+    if (item.game.displayName.lowercase().contains(needleLc)) return true
+    if (item.game.name.lowercase().contains(needleLc)) return true
+    val ver = item.game.version
+    if (!ver.isNullOrBlank() && ver.lowercase().contains(needleLc)) return true
+    return systemMatches(GameSystem.of(item.game), needleLc)
+}
+
+private fun systemMatches(system: GameSystem, needleLc: String): Boolean {
+    val compact = needleLc.replace(" ", "")
+    if (compact.length < 5) return false   // "model", "model2", "system32": not every game for "m"
+    val label = system.label.lowercase()
+    return label.contains(needleLc) || label.replace(" ", "").contains(compact) ||
+        system.platform.lowercase().contains(needleLc)
+}
+
+private fun sortGameItems(items: List<GameItem>): List<GameItem> =
+    items.sortedWith(
         compareByDescending<GameItem> { it.hasFlyer }
             .thenByDescending { it.launchable }
             .thenBy { it.game.displayName },
     )
-}
 
 private class GamesAdapter(
     private val onClick: (GameItem) -> Unit,
@@ -1550,6 +1758,7 @@ private class GamesAdapter(
     private var shownItems: List<GameItem> = emptyList()
     private var shownFlyerGroups: List<FlyerGroup> = emptyList()
     private var filter: String = ""
+    private var systemFilter: GameSystem? = null   // null: all systems
 
     fun setViewMode(mode: GameListViewMode) {
         if (mode == viewMode) return
@@ -1562,6 +1771,12 @@ private class GamesAdapter(
         applyFilter()
     }
 
+    fun setSystemFilter(system: GameSystem?) {
+        if (system == systemFilter) return
+        systemFilter = system
+        applyFilter()
+    }
+
     fun setFilter(query: String) {
         val normalized = query.trim()
         if (normalized == filter) return
@@ -1571,18 +1786,18 @@ private class GamesAdapter(
 
     private fun applyFilter() {
         val q = filter.trim()
+        val system = systemFilter
+        val items = if (system == null) allItems else allItems.filter { GameSystem.of(it.game) == system }
         if (viewMode == GameListViewMode.FLYERS) {
             val needle = q.takeIf { it.isNotBlank() }?.lowercase()
-            shownFlyerGroups = buildFlyerGroups(allItems, needle)
+            shownFlyerGroups = buildFlyerGroups(items, needle)
         } else {
             shownItems =
                 if (q.isBlank()) {
-                    allItems
+                    items
                 } else {
                     val needle = q.lowercase()
-                    allItems.filter {
-                        it.game.displayName.lowercase().contains(needle) || it.game.name.lowercase().contains(needle)
-                    }
+                    items.filter { matchesSearch(it, needle) }
                 }
         }
         notifyDataSetChanged()
@@ -1640,13 +1855,7 @@ private class GamesAdapter(
             return normalized
         }
 
-        fun matches(item: GameItem, needleLc: String): Boolean {
-            if (item.game.displayName.lowercase().contains(needleLc)) return true
-            if (item.game.name.lowercase().contains(needleLc)) return true
-            val ver = item.game.version
-            if (!ver.isNullOrBlank() && ver.lowercase().contains(needleLc)) return true
-            return false
-        }
+        fun matches(item: GameItem, needleLc: String): Boolean = matchesSearch(item, needleLc)
 
         val groups =
             items.groupBy { item ->
@@ -1686,7 +1895,8 @@ private class GamesAdapter(
                 } else {
                     val rootMatches =
                         title.lowercase().contains(needle) ||
-                            rootName.lowercase().contains(needle)
+                            rootName.lowercase().contains(needle) ||
+                            groupItems.any { systemMatches(GameSystem.of(it.game), needle) }
                     val matched = ordered.filter { matches(it, needle) }
                     when {
                         rootMatches -> ordered
