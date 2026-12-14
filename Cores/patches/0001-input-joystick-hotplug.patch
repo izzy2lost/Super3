@@ -1,0 +1,46 @@
+diff --git a/Src/Inputs/InputSystem.cpp b/Src/Inputs/InputSystem.cpp
+index 45b030e..95497e0 100644
+--- a/Src/Inputs/InputSystem.cpp
++++ b/Src/Inputs/InputSystem.cpp
+@@ -1657,6 +1657,8 @@ CInputSource *CInputSystem::CreateJoySource(int joyNum, EJoyPart joyPart)
+ {
+   // Get joystick details and settings
+   const JoyDetails *joyDetails = GetJoyDetails(joyNum);
++  if (joyDetails == NULL)
++    return m_emptySource;  // Joystick went away (e.g. unplugged) since the joystick count was read
+   JoySettings *settings = GetJoySettings(joyNum, true);
+ 
+   // Create source according to given joystick part
+@@ -1714,6 +1716,14 @@ bool CInputSystem::Initialize()
+   return true;
+ }
+ 
++void CInputSystem::RefreshJoysticks()
++{
++  // Clear using the old joystick count, since it sizes the per-joystick cache
++  ClearSourceCache(true);
++  m_numJoys = GetNumJoysticks();
++  CreateSourceCache();
++}
++
+ void CInputSystem::SetDisplayGeom(unsigned dispX, unsigned dispY, unsigned dispW, unsigned dispH)
+ {
+   // Remember display geometry
+diff --git a/Src/Inputs/InputSystem.h b/Src/Inputs/InputSystem.h
+index e5b7a37..79efc03 100644
+--- a/Src/Inputs/InputSystem.h
++++ b/Src/Inputs/InputSystem.h
+@@ -865,6 +865,13 @@ public:
+    */
+   bool Initialize();
+ 
++  /*
++   * Re-reads the number of attached joysticks and rebuilds the source cache after a joystick
++   * has been connected or disconnected. Mappings must be reloaded afterwards (LoadFromConfig)
++   * so that inputs drop sources created for the old joystick layout.
++   */
++  void RefreshJoysticks();
++
+   /*
+    * Sets the current display geometry so that mouse movements can be scaled properly.
+    */

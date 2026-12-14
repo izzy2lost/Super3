@@ -1,0 +1,9 @@
+Sega Model 1, Model 2 and System 32 core for SUPER3 (Android).
+
+Source: https://github.com/DirtBagXon/model3emu-code-sinden.git
+Branch: main
+Commit: d3651f135a4e71b7c84e352c6e08227d29d11098 (2026-12-12)
+
+Only Src, Config, Assets and Docs/LICENSE.txt, README.txt, FORKINFO.txt of that
+commit are here. Local changes are the patches in Cores/patches, applied on
+top. Update with Scripts/update-multicore.sh, not by hand.
