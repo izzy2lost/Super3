@@ -669,6 +669,11 @@ struct Super3Host {
       emu->PauseThreads();
 
     layout = newLayout;
+    if (inputSystem)
+      inputSystem->SetTouchGameArea((float)layout.xOffset / (float)layout.totalXRes,
+                                    (float)layout.yOffset / (float)layout.totalYRes,
+                                    (float)layout.xRes / (float)layout.totalXRes,
+                                    (float)layout.yRes / (float)layout.totalYRes);
     SDL_Log("Renderers for %ux%u (viewable %ux%u at %u,%u)", layout.totalXRes, layout.totalYRes,
             layout.xRes, layout.yRes, layout.xOffset, layout.yOffset);
 

@@ -30,6 +30,10 @@ public:
   void SetVirtualAnalogJoystickEnabled(bool enabled);
   void SetGyroSteer(float steer); // [-1..1]
 
+  // Where the game picture is drawn, as fractions of the window. Touches aim
+  // the gun within this area (the picture is letterboxed on most screens).
+  void SetTouchGameArea(float x, float y, float w, float h);
+
   // Called from the SDL event loop (main thread).
   void HandleEvent(const SDL_Event& ev);
 
@@ -209,6 +213,8 @@ private:
   bool m_controllerShortcuts = true;
 
   bool m_gunTouchEnabled = false;
+  bool m_fireButtonHeld = false;   // overlay FIRE (finger 1126): trigger at the current aim
+  float m_gameAreaX = 0.0f, m_gameAreaY = 0.0f, m_gameAreaW = 1.0f, m_gameAreaH = 1.0f;
   bool m_gunStickAimEnabled = false;
   uint32_t m_lastGunAimTickMs = 0;
   SDL_FingerID m_gunFinger = 0;

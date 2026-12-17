@@ -681,6 +681,20 @@ struct Super3Host {
     return true;
   }
 
+  // Tells the input system where the 4:3 game area is drawn, as fractions of
+  // the window, so touches aim the gun within it.
+  void UpdateTouchGameArea()
+  {
+    if (!inputSystem || layout.winW <= 0 || layout.winH <= 0 || layout.totalXRes == 0 || layout.totalYRes == 0)
+      return;
+    const double sx = (double)layout.dstW / (double)layout.totalXRes;
+    const double sy = (double)layout.dstH / (double)layout.totalYRes;
+    inputSystem->SetTouchGameArea((float)((layout.dstX + layout.xOffset * sx) / layout.winW),
+                                  (float)((layout.dstY + layout.yOffset * sy) / layout.winH),
+                                  (float)(layout.xRes * sx / layout.winW),
+                                  (float)(layout.yRes * sy / layout.winH));
+  }
+
   // Main thread: (re)creates the frame and the renderers for the screen's
   // size and the settings, and attaches them. Emulator threads are paused
   // while the renderers change.
@@ -696,6 +710,7 @@ struct Super3Host {
     const FrameLayout newLayout = FrameLayout::For(winW, winH, gameX, gameY, wide, stretch);
     if (renderersAttached && newLayout.SameFrame(layout)) {
       layout = newLayout;   // only where the frame goes on the screen changed
+      UpdateTouchGameArea();
       return true;
     }
 
@@ -705,6 +720,7 @@ struct Super3Host {
       emu->PauseThreads();
 
     layout = newLayout;
+    UpdateTouchGameArea();
     SDL_Log("Frame %ux%u (game area %ux%u at %u,%u%s), shown at %d,%d %dx%d", layout.totalXRes, layout.totalYRes,
             layout.xRes, layout.yRes, layout.xOffset, layout.yOffset, wide ? ", widescreen" : "",
             layout.dstX, layout.dstY, layout.dstW, layout.dstH);

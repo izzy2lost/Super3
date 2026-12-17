@@ -275,6 +275,12 @@ open class Super3Activity : SDLActivity() {
         reloadButton?.visibility = if (isGunGame && !replaceReloadWithCross) View.VISIBLE else View.GONE
         crossButton?.visibility = if (isGunGame) View.VISIBLE else View.GONE
 
+        // FIRE (synthetic finger 1126) is understood by the shared input system of
+        // the second core and the libretro Model 3 core, not by the legacy core's.
+        val showFire = isGunGame && (isMultiCore || BuildConfig.MODEL3_CORE != "legacy")
+        overlay.findViewById<View>(R.id.overlay_fire)?.visibility =
+            if (showFire) View.VISIBLE else View.GONE
+
         if (replaceReloadWithCross && crossButton != null) {
             val density = resources.displayMetrics.density
             val margin = (16f * density + 0.5f).toInt()
@@ -391,6 +397,9 @@ open class Super3Activity : SDLActivity() {
                 bindMomentary(R.id.overlay_reload, fingerId = 1109, x = 0.90f, y = 0.90f)
             }
             bindMomentary(R.id.overlay_crosshair, fingerId = 1119, x = 0.90f, y = 0.78f)
+            if (showFire) {
+                bindHeld(R.id.overlay_fire, fingerId = 1126, x = 0.90f, y = 0.65f)
+            }
         }
 
         if (showExtraButtons) {

@@ -47,11 +47,24 @@ void AndroidInputSystem::SetGunTouchEnabled(bool enabled)
   m_mousePadFinger = 0;
   m_mousePadLastX = 0.0f;
   m_mousePadLastY = 0.0f;
-  m_mouseX = 0;
-  m_mouseY = 0;
+  m_fireButtonHeld = false;
+  CenterMouse();
   m_mouseWheelDir = 0;
   std::memset(m_mouseButtons, 0, sizeof(m_mouseButtons));
   std::memset(m_mouseButtonPulseUntilMs, 0, sizeof(m_mouseButtonPulseUntilMs));
+}
+
+void AndroidInputSystem::SetTouchGameArea(float x, float y, float w, float h)
+{
+  if (!(w > 0.0f) || !(h > 0.0f))
+  {
+    x = y = 0.0f;
+    w = h = 1.0f;
+  }
+  m_gameAreaX = x;
+  m_gameAreaY = y;
+  m_gameAreaW = w;
+  m_gameAreaH = h;
 }
 
 void AndroidInputSystem::SetGunStickAimEnabled(bool enabled)
@@ -329,6 +342,7 @@ bool AndroidInputSystem::InitializeSystem()
   m_mousePadFinger = 0;
   m_mousePadLastX = 0.0f;
   m_mousePadLastY = 0.0f;
+  m_fireButtonHeld = false;
   m_suppressGunTriggerUntilMs = 0;
   m_pendingReloadTriggerAtMs = 0;
   m_lastGunAimTickMs = 0;
@@ -531,6 +545,9 @@ void AndroidInputSystem::HandleTouch(const SDL_TouchFingerEvent& tf, bool down)
     case 1141: SetKeys(m_touchSkiPollRight, down); return;
     case 1142: SetKeys(m_touchSkiSelect1, down); return;
     case 1143: SetKeys(m_touchSkiSelect2, down); return;
+    case 1126: // Gun games: FIRE (hold the trigger where the gun points, without moving it)
+      m_fireButtonHeld = down && m_gunTouchEnabled;
+      return;
     case 1119: // Crosshairs toggle
       if (down) PulseKeys(m_touchCrosshairs, 120);
       return;
@@ -721,7 +738,12 @@ void AndroidInputSystem::HandleTouch(const SDL_TouchFingerEvent& tf, bool down)
   // - Bottom-middle: Start (KEY_1)
   // - Top-left: Service (KEY_F1)
   // - Top-right: Test (KEY_F2)
-  if (down)
+  // In gun games only outside the game picture (on the letterbox bars): on the
+  // picture every touch is a shot, or a tap in a corner or at the bottom middle
+  // would put in a coin, press START or enter the test menu instead of firing.
+  const bool onPicture = x >= m_gameAreaX && x <= m_gameAreaX + m_gameAreaW &&
+                         y >= m_gameAreaY && y <= m_gameAreaY + m_gameAreaH;
+  if (down && !(m_gunTouchEnabled && onPicture))
   {
     if (x < 0.25f && y > 0.75f) { PulseKeys(m_touchCoin, 120); return; }
     if (x > 0.40f && x < 0.60f && y > 0.75f) { PulseKeys(m_touchStart, 120); return; }
@@ -1006,6 +1028,8 @@ bool AndroidInputSystem::IsMouseButPressed(int mseNum, int butNum) const
       return false;
     m_suppressGunTriggerUntilMs = 0;
   }
+  if (butNum == 0 && m_fireButtonHeld)
+    return true;
   return m_mouseButtons[butNum] != 0;
 }
 
@@ -1032,6 +1056,9 @@ void AndroidInputSystem::SetMousePosFromNormalized(float x, float y)
   // Use the same coordinate system so the core's mouse/lightgun normalization works.
   constexpr int w = 496;
   constexpr int h = 384;
+  // The window coordinates of the touch, relative to the game picture
+  x = (x - m_gameAreaX) / m_gameAreaW;
+  y = (y - m_gameAreaY) / m_gameAreaH;
   const int px = (int)std::lround(std::clamp(x, 0.0f, 1.0f) * (float)(w - 1));
   const int py = (int)std::lround(std::clamp(y, 0.0f, 1.0f) * (float)(h - 1));
   m_mouseX = std::clamp(px, 0, w - 1);

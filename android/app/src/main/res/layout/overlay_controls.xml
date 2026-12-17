@@ -140,6 +140,28 @@
             app:rippleColor="@color/overlay_ripple"
             app:strokeWidth="2dp" />
 
+        <!-- Gun games: hold to fire where the gun points, without moving it -->
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/overlay_fire"
+            style="?attr/materialButtonOutlinedStyle"
+            android:layout_width="76dp"
+            android:layout_height="76dp"
+            android:layout_gravity="bottom|end"
+            android:layout_marginEnd="16dp"
+            android:layout_marginBottom="136dp"
+            android:insetTop="0dp"
+            android:insetBottom="0dp"
+            android:minHeight="0dp"
+            android:minWidth="0dp"
+            android:padding="0dp"
+            android:text="FIRE"
+            android:textAllCaps="true"
+            android:textSize="14sp"
+            android:visibility="gone"
+            app:cornerRadius="38dp"
+            app:rippleColor="@color/overlay_ripple"
+            app:strokeWidth="2dp" />
+
         <com.google.android.material.button.MaterialButton
             android:id="@+id/overlay_crosshair"
             style="?attr/materialButtonOutlinedStyle"
