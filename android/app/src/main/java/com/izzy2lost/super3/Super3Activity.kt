@@ -830,8 +830,9 @@ open class Super3Activity : SDLActivity() {
         }
         btnDaytonaTiming.text =
             getString(if (legacy) R.string.timing_legacy_game else R.string.timing_new_game)
-        // Real3D timing: Model 3 only
-        if (isMultiCore) {
+        // Real3D timing (LegacyReal3DTiming): a setting of the original Model 3
+        // core only, not of the libretro-based one or the second core
+        if (isMultiCore || BuildConfig.MODEL3_CORE != "legacy") {
             btnDaytonaTiming.visibility = View.GONE
             dialogView.findViewById<View>(R.id.timing_note)?.visibility = View.GONE
         }

@@ -300,6 +300,13 @@ class MainActivity : AppCompatActivity() {
 
         bindVideoSettingsUi()
         bindTimingUi()
+        if (BuildConfig.MODEL3_CORE != "legacy") {
+            // Settings of the original Model 3 core only: the Real3D timing
+            // (LegacyReal3DTiming) and the 2D-only renderer (New3DEngine = 0)
+            btnDaytonaTiming.visibility = View.GONE
+            headerView.findViewById<View>(R.id.timing_note)?.visibility = View.GONE
+            btnReal3dRenderer.visibility = View.GONE
+        }
 
         btnShowTouchControls.isChecked = prefs.getBoolean("overlay_controls_enabled", true)
         btnShowTouchControls.setOnClickListener {
@@ -396,7 +403,7 @@ class MainActivity : AppCompatActivity() {
         btnThemeToggle.setOnClickListener { toggleTheme() }
 
         loadPrefs()
-        games = GameXml.parseGamesXmlFromAssets(this)
+        games = GameXml.parseModel3GamesFromAssets(this)
         multiGames = GameXml.parseMultiCoreGamesFromAssets(this)
 
         AssetInstaller.ensureInstalled(this, internalUserRoot())
@@ -1232,7 +1239,7 @@ class MainActivity : AppCompatActivity() {
         loadPrefs()
         maybePersistReadPermission(intent, info.uri)
         if (games.isEmpty()) {
-            games = GameXml.parseGamesXmlFromAssets(this)
+            games = GameXml.parseModel3GamesFromAssets(this)
         }
 
         if (multiGames.isEmpty()) {

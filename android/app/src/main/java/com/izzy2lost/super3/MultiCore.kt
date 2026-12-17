@@ -5,7 +5,7 @@ import java.io.File
 /**
  * The second emulator core: Sega Model 1, Model 2 and System 32 games
  * (libsupermodel_multi.so, built from Cores/Supermodel). Model 3 games keep
- * using the original core (libsuper3.so) and its own files; nothing here is
+ * using the Model 3 core (libsuper3.so) and its own files; nothing here is
  * shared with it.
  *
  * Its data (Config/Games.xml, Config/Supermodel.ini, NVRAM, Saves) lives in its

@@ -8,8 +8,32 @@ import java.io.File
 object IniDocumentStore {
     // subdir: null for the Model 3 core's Config/Supermodel.ini, MultiCore.DIR
     // for the second core's MultiCore/Config/Supermodel.ini
-    fun ensureIniDocument(context: Context, treeUri: Uri, subdir: String? = null): DocumentFile? {
+    // When the user's data folder can't be used (deleted, moved, or its
+    // permission gone), the internal copy is edited instead: it is the file the
+    // emulator reads, and the next sync copies it to the data folder.
+    fun ensureIniDocument(context: Context, treeUri: Uri, subdir: String? = null): DocumentFile? =
+        ensureTreeIniDocument(context, treeUri, subdir) ?: internalIniDocument(context, subdir)
+
+    private fun internalIniFile(context: Context, subdir: String?): File {
+        val prefix = if (subdir == null) "" else "$subdir/"
+        return File(File(context.getExternalFilesDir(null), "super3/${prefix}Config"), "Supermodel.ini")
+    }
+
+    private fun internalIniDocument(context: Context, subdir: String?): DocumentFile? {
+        val file = internalIniFile(context, subdir)
+        if (!file.exists()) {
+            val prefix = if (subdir == null) "" else "$subdir/"
+            runCatching {
+                file.parentFile?.mkdirs()
+                context.assets.open("${prefix}Config/Supermodel.ini").use { ins -> file.outputStream().use { ins.copyTo(it) } }
+            }
+        }
+        return if (file.exists()) DocumentFile.fromFile(file) else null
+    }
+
+    private fun ensureTreeIniDocument(context: Context, treeUri: Uri, subdir: String?): DocumentFile? {
         val tree = DocumentFile.fromTreeUri(context, treeUri) ?: return null
+        if (!runCatching { tree.exists() && tree.canWrite() }.getOrDefault(false)) return null
         val base =
             if (subdir == null) tree
             else tree.findFile(subdir)?.takeIf { it.isDirectory } ?: tree.createDirectory(subdir) ?: return null
@@ -32,7 +56,11 @@ object IniDocumentStore {
 
     fun writeIniText(context: Context, doc: DocumentFile, text: String): Boolean {
         return runCatching {
-            val out = context.contentResolver.openOutputStream(doc.uri) ?: return@runCatching false
+            // "wt": truncate, so a shorter file leaves no old tail behind
+            val out =
+                runCatching { context.contentResolver.openOutputStream(doc.uri, "wt") }.getOrNull()
+                    ?: context.contentResolver.openOutputStream(doc.uri)
+                    ?: return@runCatching false
             out.writer(Charsets.UTF_8).use { it.write(text) }
             true
         }.getOrDefault(false)
@@ -90,7 +118,7 @@ object IniDocumentStore {
 
     private fun seedIniDocument(context: Context, doc: DocumentFile, subdir: String?) {
         val prefix = if (subdir == null) "" else "$subdir/"
-        val internal = File(File(context.getExternalFilesDir(null), "super3/${prefix}Config"), "Supermodel.ini")
+        val internal = internalIniFile(context, subdir)
         val input =
             when {
                 internal.exists() -> runCatching { internal.inputStream() }.getOrNull()

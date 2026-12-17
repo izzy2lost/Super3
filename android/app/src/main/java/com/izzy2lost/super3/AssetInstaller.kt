@@ -15,6 +15,10 @@ object AssetInstaller {
         }
 
         migrateSupermodelIni(File(File(internalUserRoot, "Config"), "Supermodel.ini"))
+        if (BuildConfig.MODEL3_CORE == "libretro") {
+            migratePpcFrequencyToAuto(context, File(File(internalUserRoot, "Config"), "Supermodel.ini"))
+        }
+        syncModel3GamesXml(context, internalUserRoot)
 
         installMultiCore(context, internalUserRoot)
         installFlyers(context, File(internalUserRoot, "Flyers"))
@@ -34,6 +38,22 @@ object AssetInstaller {
                 context.assets.open("flyers/$name").use { input ->
                     out.outputStream().use { input.copyTo(it) }
                 }
+            }
+        }
+    }
+
+    // The Model 3 core's Games.xml (Config/Games.xml) is kept equal to the one
+    // the build bundles for the core it built (MODEL3_GAMES_XML_ASSET): the
+    // ROM definitions differ between the libretro-based core and the original.
+    const val MODEL3_GAMES_XML_ASSET = "Model3Core/Config/Games.xml"
+
+    private fun syncModel3GamesXml(context: Context, internalUserRoot: File) {
+        val gamesXml = File(File(internalUserRoot, "Config"), "Games.xml")
+        runCatching {
+            val bundled = context.assets.open(MODEL3_GAMES_XML_ASSET).use { it.readBytes() }
+            if (!gamesXml.exists() || !gamesXml.readBytes().contentEquals(bundled)) {
+                gamesXml.parentFile?.mkdirs()
+                gamesXml.writeBytes(bundled)
             }
         }
     }
@@ -81,6 +101,39 @@ object AssetInstaller {
             copyAssetTree(context, "$assetPath/$child", File(dest, child))
         }
     }
+
+    // The old core ran the PowerPC through an interpreter, so the app shipped
+    // PowerPCFrequency = 50 to keep it fast enough. The new core has a JIT and
+    // some games (Virtual On 2's boot check) take minutes at 50 MHz, so once,
+    // turn the old default in the global section into 0, which means the real
+    // board clock (66/100/166 MHz by stepping). A value the user picked later stays.
+    private fun migratePpcFrequencyToAuto(context: Context, ini: File) {
+        val prefs = context.getSharedPreferences("super3_prefs", Context.MODE_PRIVATE)
+        if (prefs.getBoolean(PREF_PPC_AUTO_MIGRATED, false)) return
+        if (ini.exists()) {
+            val lines = runCatching { ini.readLines() }.getOrNull() ?: return
+            var inGlobal = true
+            var changed = false
+            val updated =
+                lines.map { line ->
+                    val t = line.trim()
+                    if (t.startsWith("[")) inGlobal = t.removePrefix("[").removeSuffix("]").trim().equals("Global", true)
+                    val m = Regex("""^PowerPCFrequency\s*=\s*50\s*$""", RegexOption.IGNORE_CASE).matches(t)
+                    if (inGlobal && m) {
+                        changed = true
+                        "PowerPCFrequency = 0"
+                    } else {
+                        line
+                    }
+                }
+            if (changed) {
+                if (runCatching { ini.writeText(updated.joinToString("\n", postfix = "\n")) }.isFailure) return
+            }
+        }
+        prefs.edit().putBoolean(PREF_PPC_AUTO_MIGRATED, true).apply()
+    }
+
+    private const val PREF_PPC_AUTO_MIGRATED = "model3_ppc_auto_migrated"
 
     private fun migrateSupermodelIni(ini: File) {
         if (!ini.exists()) return

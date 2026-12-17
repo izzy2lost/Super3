@@ -132,6 +132,25 @@ if(SDL2_NET_TARGET STREQUAL "")
   message(FATAL_ERROR "SDL2_net target not found. Enable SUPER3_FETCH_SDL2_NET or provide SDL2_NET_LOCAL_DIR.")
 endif()
 
+find_library(log-lib log)
+find_library(android-lib android)
+find_library(z-lib z)
+find_library(egl-lib EGL)
+find_library(glesv3-lib GLESv3)
+
+# --- Model 3 core (libsuper3.so) ---
+# libretro (default): built from Cores/Libretro-Supermodel, the libretro
+#   Supermodel fork's emulator with its ARM64 PowerPC JIT (model3core/).
+# legacy: the original core, built from Src/ (below).
+# Both make libsuper3.so with the same JNI functions, so the app is the same.
+set(SUPER3_MODEL3_CORE "libretro" CACHE STRING "Model 3 core: libretro or legacy")
+set_property(CACHE SUPER3_MODEL3_CORE PROPERTY STRINGS libretro legacy)
+message(STATUS "Model 3 core: ${SUPER3_MODEL3_CORE}")
+
+if(SUPER3_MODEL3_CORE STREQUAL "libretro")
+  add_subdirectory(model3core)
+elseif(SUPER3_MODEL3_CORE STREQUAL "legacy")
+
 add_library(super3 SHARED
   native-lib.cpp
   android_shim.cpp
@@ -166,12 +185,6 @@ target_include_directories(super3 PRIVATE
   "${M68K_GENERATED_DIR}"
 )
 
-find_library(log-lib log)
-find_library(android-lib android)
-find_library(z-lib z)
-find_library(egl-lib EGL)
-find_library(glesv3-lib GLESv3)
-
 target_link_libraries(super3 PRIVATE
   ${log-lib}
   ${android-lib}
@@ -181,6 +194,10 @@ target_link_libraries(super3 PRIVATE
   SDL2::SDL2 # present when SUPER3_FETCH_SDL2 is ON
   ${SDL2_NET_TARGET}
 )
+
+else()
+  message(FATAL_ERROR "SUPER3_MODEL3_CORE must be libretro or legacy, not '${SUPER3_MODEL3_CORE}'")
+endif()
 
 # --- Second core: Model 1, Model 2 and System 32 (libsupermodel_multi.so) ---
 # A separate library from Cores/Supermodel; nothing above changes for it.

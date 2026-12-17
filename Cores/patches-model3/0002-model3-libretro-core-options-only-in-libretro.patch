@@ -1,0 +1,28 @@
+diff --git a/Src/Model3/Model3.cpp b/Src/Model3/Model3.cpp
+index feb2383..6c84421 100644
+--- a/Src/Model3/Model3.cpp
++++ b/Src/Model3/Model3.cpp
+@@ -244,9 +244,11 @@
+ #include <algorithm>
+ 
+ 
++#ifdef SUPERMODEL_OSD_LIBRETRO
+ // Libretro core options
+ #include "OSD/libretro/CoreOptionsTypes.h"
+ extern CoreOptions g_options;
++#endif
+ /******************************************************************************
+  Model 3 Inputs
+ 
+@@ -2088,9 +2090,11 @@ ThreadError:
+ 
+ static unsigned GetCPUClockFrequencyInHz(const Game &game, Util::Config::Node &config)
+ {
++#ifdef SUPERMODEL_OSD_LIBRETRO
+   // Core option overrides config file and stepping defaults
+   if (g_options.ppc_frequency > 0)
+     return (unsigned)g_options.ppc_frequency * 1000000;
++#endif
+ 
+   unsigned mhz = config["PowerPCFrequency"].ValueAsDefault<unsigned>(0);
+   if (!mhz)

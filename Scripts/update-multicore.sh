@@ -8,7 +8,8 @@
 #
 # Only Src, Config, Assets and the license/readme are kept (Docs is 75 MB of
 # manuals). Cores/patches/*.patch are applied on top, then the Android default
-# settings are regenerated. The Model 3 core (Src/) is not touched.
+# settings are regenerated. The Model 3 core (Cores/Libretro-Supermodel, Src/)
+# is not touched.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."

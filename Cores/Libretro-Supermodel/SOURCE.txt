@@ -1,0 +1,10 @@
+Sega Model 3 core for SUPER3 (Android), with the ARM64 PowerPC JIT.
+
+Source: https://github.com/libretro/Libretro-Supermodel.git
+Branch: master
+Commit: 9b4aece23e968207b69dd662c0e5b7d2dbce39a9 (2026-11-20)
+
+Only Src (without its libretro front end, Src/OSD/libretro), Config and
+Docs/LICENSE.txt, README.md, THIRD_PARTY_NOTICES.txt of that commit are here.
+Local changes are the patches in Cores/patches-model3, applied on top. Update
+with Scripts/update-model3core.sh, not by hand.

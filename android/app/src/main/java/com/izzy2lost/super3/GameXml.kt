@@ -27,9 +27,14 @@ data class GameDef(
 }
 
 object GameXml {
-    fun parseGamesXmlFromAssets(context: Context, assetPath: String = "Config/Games.xml"): List<GameDef> {
+    fun parseGamesXmlFromAssets(context: Context, assetPath: String): List<GameDef> {
         context.assets.open(assetPath).use { input -> return parse(input) }
     }
+
+    /** The Model 3 games, from the Games.xml of the Model 3 core this APK was built with. */
+    fun parseModel3GamesFromAssets(context: Context): List<GameDef> =
+        runCatching { parseGamesXmlFromAssets(context, AssetInstaller.MODEL3_GAMES_XML_ASSET) }
+            .getOrElse { parseGamesXmlFromAssets(context, "Config/Games.xml") }
 
     /** The Model 1, Model 2 and System 32 games of the second core's Games.xml (see [MultiCore]). */
     fun parseMultiCoreGamesFromAssets(context: Context): List<GameDef> {

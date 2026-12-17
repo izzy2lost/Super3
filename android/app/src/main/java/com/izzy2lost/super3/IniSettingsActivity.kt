@@ -3,6 +3,7 @@ package com.izzy2lost.super3
 import android.net.Uri
 import android.os.Bundle
 import android.text.InputType
+import android.view.View
 import android.widget.Toast
 import androidx.activity.addCallback
 import androidx.appcompat.app.AppCompatActivity
@@ -20,6 +21,7 @@ class IniSettingsActivity : AppCompatActivity() {
     private lateinit var btnMultithreaded: MaterialButton
     private lateinit var btnGpuMultithreaded: MaterialButton
     private lateinit var btnVsync: MaterialButton
+    private lateinit var btnJit: MaterialButton
     private lateinit var btnEmulateSound: MaterialButton
     private lateinit var btnSoundVolume: MaterialButton
     private lateinit var btnMusicVolume: MaterialButton
@@ -43,6 +45,7 @@ class IniSettingsActivity : AppCompatActivity() {
         btnMultithreaded = findViewById(R.id.btn_multithreaded)
         btnGpuMultithreaded = findViewById(R.id.btn_gpu_multithreaded)
         btnVsync = findViewById(R.id.btn_vsync)
+        btnJit = findViewById(R.id.btn_jit)
         btnEmulateSound = findViewById(R.id.btn_emulate_sound)
         btnSoundVolume = findViewById(R.id.btn_sound_volume)
         btnMusicVolume = findViewById(R.id.btn_music_volume)
@@ -51,6 +54,10 @@ class IniSettingsActivity : AppCompatActivity() {
         btnAddressOut = findViewById(R.id.btn_address_out)
         btnPortIn = findViewById(R.id.btn_port_in)
         btnPortOut = findViewById(R.id.btn_port_out)
+
+        // The JIT is a feature of the libretro-based Model 3 core
+        // (BuildConfig.MODEL3_CORE), not of the original one
+        if (BuildConfig.MODEL3_CORE != "libretro") btnJit.visibility = View.GONE
 
         toolbar.setNavigationOnClickListener { finish() }
         onBackPressedDispatcher.addCallback(this) { finish() }
@@ -68,12 +75,12 @@ class IniSettingsActivity : AppCompatActivity() {
 
     private fun bindActions() {
         btnPpcFrequency.setOnClickListener {
-            val current = readIniInt("PowerPCFrequency") ?: 50
+            val current = readIniInt("PowerPCFrequency") ?: defaultPpcFrequency()
             showNumberDialog(
-                title = "PowerPC frequency",
+                title = if (BuildConfig.MODEL3_CORE == "libretro") "PowerPC frequency (MHz, 0 = auto)" else "PowerPC frequency",
                 key = "PowerPCFrequency",
                 current = current,
-                min = 10,
+                min = if (BuildConfig.MODEL3_CORE == "libretro") 0 else 10,
                 max = 200,
             )
         }
@@ -102,6 +109,15 @@ class IniSettingsActivity : AppCompatActivity() {
                 updates = mapOf("VSync" to if (enabled) "1" else "0"),
                 onApplied = { btnVsync.isChecked = enabled },
                 onFailed = { btnVsync.isChecked = !enabled },
+            )
+        }
+
+        btnJit.setOnClickListener {
+            val enabled = btnJit.isChecked
+            applyUpdate(
+                updates = mapOf("PowerPCJIT" to if (enabled) "1" else "0"),
+                onApplied = { btnJit.isChecked = enabled },
+                onFailed = { btnJit.isChecked = !enabled },
             )
         }
 
@@ -206,14 +222,21 @@ class IniSettingsActivity : AppCompatActivity() {
         }
     }
 
+    // The JIT core treats 0 as the real board clock (66/100/166 MHz by stepping);
+    // the legacy interpreter core keeps the old 50 MHz default.
+    private fun defaultPpcFrequency(): Int = if (BuildConfig.MODEL3_CORE == "libretro") 0 else 50
+
+    private fun ppcFrequencyLabel(mhz: Int): String =
+        if (mhz <= 0) "PowerPC frequency: Auto (board clock)" else "PowerPC frequency: $mhz MHz"
+
     private fun applyUiFromIni() {
-        val ppc = readIniInt("PowerPCFrequency") ?: 50
-        btnPpcFrequency.text = "PowerPC frequency: $ppc"
+        btnPpcFrequency.text = ppcFrequencyLabel(readIniInt("PowerPCFrequency") ?: defaultPpcFrequency())
 
         btnMultithreaded.isChecked = readIniBool("MultiThreaded") ?: true
         btnGpuMultithreaded.isChecked = readIniBool("GPUMultiThreaded") ?: false
         btnVsync.isChecked = readIniBool("VSync") ?: true
         btnEmulateSound.isChecked = readIniBool("EmulateSound") ?: true
+        btnJit.isChecked = readIniBool("PowerPCJIT") ?: true
 
         val sound = readIniInt("SoundVolume") ?: 100
         val music = readIniInt("MusicVolume") ?: 150
@@ -260,7 +283,7 @@ class IniSettingsActivity : AppCompatActivity() {
                     updates = mapOf(key to clamped.toString()),
                     onApplied = {
                     when (key) {
-                        "PowerPCFrequency" -> btnPpcFrequency.text = "PowerPC frequency: $clamped"
+                        "PowerPCFrequency" -> btnPpcFrequency.text = ppcFrequencyLabel(clamped)
                         "SoundVolume" -> btnSoundVolume.text = "Sound volume: $clamped"
                         "MusicVolume" -> btnMusicVolume.text = "Music volume: $clamped"
                         "PortIn" -> btnPortIn.text = "Listen port (PortIn): $clamped"
@@ -451,6 +474,7 @@ class IniSettingsActivity : AppCompatActivity() {
         btnMultithreaded.isEnabled = enabled
         btnGpuMultithreaded.isEnabled = enabled
         btnVsync.isEnabled = enabled
+        btnJit.isEnabled = enabled
         btnEmulateSound.isEnabled = enabled
         btnSoundVolume.isEnabled = enabled
         btnMusicVolume.isEnabled = enabled

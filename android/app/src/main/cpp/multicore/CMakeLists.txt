@@ -2,7 +2,7 @@
 #
 # Built from the current Supermodel sources vendored in Cores/Supermodel (see
 # Cores/Supermodel/SOURCE.txt), into its own library, libsupermodel_multi.so.
-# The Model 3 core (libsuper3.so, from Src/) is not touched by any of this: the
+# The Model 3 core (libsuper3.so, see ../model3core) is not touched by any of this: the
 # two libraries share no sources, and the app runs this one in a separate
 # process (MultiCoreActivity).
 #

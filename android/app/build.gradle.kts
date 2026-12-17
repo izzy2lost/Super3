@@ -17,6 +17,15 @@ val hasReleaseKeystore = hasKeystoreProperties &&
     !keystoreProperties.getProperty(it).isNullOrBlank()
   }
 
+// The Model 3 core: "libretro" (default) builds libsuper3.so from
+// Cores/Libretro-Supermodel (Supermodel with the ARM64 PowerPC JIT); "legacy"
+// builds the original core from Src/. Set super3.model3Core in
+// gradle.properties, or pass -Psuper3.model3Core=legacy.
+val model3Core = (findProperty("super3.model3Core") as String?)?.trim()?.lowercase() ?: "libretro"
+require(model3Core == "libretro" || model3Core == "legacy") {
+  "super3.model3Core must be libretro or legacy, not '$model3Core'"
+}
+
 android {
   namespace = "com.izzy2lost.super3"
   compileSdk {
@@ -30,6 +39,9 @@ android {
     minSdk = 26
     targetSdk = 37
 
+    // The Model 3 core libsuper3.so is built from: "libretro" or "legacy"
+    buildConfigField("String", "MODEL3_CORE", "\"$model3Core\"")
+
     versionCode = 25
     versionName = "1.3.0"
 
@@ -42,6 +54,8 @@ android {
     externalNativeBuild {
       cmake {
         cppFlags += listOf("-std=c++17", "-fexceptions", "-frtti")
+        // Which Model 3 core libsuper3.so is built from (see model3Core above)
+        arguments += "-DSUPER3_MODEL3_CORE=$model3Core"
       }
     }
   }
@@ -88,6 +102,10 @@ android {
     }
   }
 
+  buildFeatures {
+    buildConfig = true
+  }
+
   packaging {
     resources.excludes += setOf(
       "**/*.md",
@@ -100,6 +118,31 @@ android {
     sourceCompatibility = JavaVersion.VERSION_21
     targetCompatibility = JavaVersion.VERSION_21
   }
+}
+
+// The Model 3 core's Games.xml, as the APK asset Model3Core/Config/Games.xml:
+// it must match the core that is built (the libretro fork's ROM definitions
+// differ from the original core's). AssetInstaller keeps the user root's
+// Config/Games.xml in step with it, and the game list reads it.
+abstract class CopyModel3CoreAssets : DefaultTask() {
+  @get:InputFile abstract val gamesXml: RegularFileProperty
+  @get:OutputDirectory abstract val outputDir: DirectoryProperty
+  @get:Inject abstract val fs: FileSystemOperations
+
+  @TaskAction
+  fun copy() {
+    fs.sync {
+      into(outputDir)
+      from(gamesXml) { into("Model3Core/Config") }
+    }
+  }
+}
+
+val copyModel3CoreAssets = tasks.register<CopyModel3CoreAssets>("copyModel3CoreAssets") {
+  gamesXml.set(
+    if (model3Core == "legacy") layout.projectDirectory.file("src/main/assets/Config/Games.xml")
+    else rootProject.layout.projectDirectory.file("../Cores/Libretro-Supermodel/Config/Games.xml")
+  )
 }
 
 // The second core's files (Model 1, Model 2, System 32), as APK assets under
@@ -138,6 +181,7 @@ val copyMultiCoreAssets = tasks.register<CopyMultiCoreAssets>("copyMultiCoreAsse
 androidComponents {
   onVariants { variant ->
     variant.sources.assets?.addGeneratedSourceDirectory(copyMultiCoreAssets, CopyMultiCoreAssets::outputDir)
+    variant.sources.assets?.addGeneratedSourceDirectory(copyModel3CoreAssets, CopyModel3CoreAssets::outputDir)
   }
 }
 

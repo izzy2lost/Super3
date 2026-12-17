@@ -43,7 +43,7 @@
 
 // Super3's second emulator core: Sega Model 1, Model 2 and System 32, built from
 // the current Supermodel sources in Cores/Supermodel. Model 3 games keep running
-// on the first core (libsuper3.so, built from Src/). This library runs in its
+// on the Model 3 core (libsuper3.so, see ../model3core). This library runs in its
 // own process (MultiCoreActivity), so the two never share one address space.
 
 // Minimal OSD glue -----------------------------------------------------------

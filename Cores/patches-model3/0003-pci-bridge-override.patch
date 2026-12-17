@@ -1,0 +1,137 @@
+diff --git a/Config/Games.xml b/Config/Games.xml
+index 75c34da..96e41c1 100644
+--- a/Config/Games.xml
++++ b/Config/Games.xml
+@@ -19,6 +19,7 @@
+     <hardware>
+       <platform>Sega Model 3</platform>
+       <stepping>1.0</stepping>
++      <pci_bridge>MPC106</pci_bridge>
+       <inputs>
+         <input type="common" />
+         <input type="fishing" />
+@@ -86,6 +87,7 @@
+     <hardware>
+       <platform>Sega Model 3</platform>
+       <stepping>1.0</stepping>
++      <pci_bridge>MPC106</pci_bridge>
+       <inputs>
+         <input type="common" />
+         <input type="fishing" />
+@@ -111,6 +113,7 @@
+     <hardware>
+       <platform>Sega Model 3</platform>
+       <stepping>1.0</stepping>
++      <pci_bridge>MPC106</pci_bridge>
+       <inputs>
+         <input type="common" />
+         <input type="fishing" />
+@@ -136,6 +139,7 @@
+     <hardware>
+       <platform>Sega Model 3</platform>
+       <stepping>1.0</stepping>
++      <pci_bridge>MPC106</pci_bridge>
+       <inputs>
+         <input type="common" />
+         <input type="fishing" />
+@@ -1720,6 +1724,7 @@
+     <hardware>
+       <platform>Sega Model 3</platform>
+       <stepping>1.5</stepping>
++      <pci_bridge>MPC106</pci_bridge>
+       <mpeg_board>DSB1</mpeg_board>
+       <drive_board>Wheel</drive_board>
+       <netboard>true</netboard>
+@@ -2838,6 +2843,7 @@
+     <hardware>
+       <platform>Sega Model 3</platform>
+       <stepping>1.5</stepping>
++      <pci_bridge>MPC106</pci_bridge>
+       <drive_board>Billboard</drive_board>
+       <inputs>
+         <input type="common" />
+@@ -2867,6 +2873,7 @@
+     <hardware>
+       <platform>Sega Model 3</platform>
+       <stepping>1.5</stepping>
++      <pci_bridge>MPC106</pci_bridge>
+       <drive_board>Billboard</drive_board>
+       <inputs>
+         <input type="common" />
+@@ -2986,6 +2993,7 @@
+     <hardware>
+       <platform>Sega Model 3</platform>
+       <stepping>1.5</stepping>
++      <pci_bridge>MPC106</pci_bridge>
+       <drive_board>Billboard</drive_board>
+       <inputs>
+         <input type="common" />
+@@ -3180,6 +3188,7 @@
+     <hardware>
+       <platform>Sega Model 3</platform>
+       <stepping>1.5</stepping>
++      <pci_bridge>MPC106</pci_bridge>
+       <drive_board>Billboard</drive_board>
+       <inputs>
+         <input type="common" />
+@@ -3208,6 +3217,7 @@
+     <hardware>
+       <platform>Sega Model 3</platform>
+       <stepping>1.5</stepping>
++      <pci_bridge>MPC106</pci_bridge>
+       <drive_board>Billboard</drive_board>
+       <inputs>
+         <input type="common" />
+@@ -3236,6 +3246,7 @@
+     <hardware>
+       <platform>Sega Model 3</platform>
+       <stepping>1.5</stepping>
++      <pci_bridge>MPC106</pci_bridge>
+       <drive_board>Billboard</drive_board>
+       <inputs>
+         <input type="common" />
+diff --git a/Src/Game.h b/Src/Game.h
+index 01c2412..cb2f444 100644
+--- a/Src/Game.h
++++ b/Src/Game.h
+@@ -28,6 +28,7 @@ struct Game
+   };
+   AudioTypes audio = STEREO_LR;
+   uint32_t encryption_key = 0;
++  std::string pci_bridge;               // overrides default PCI bridge for stepping (MPC105 or MPC106; empty for default)
+   bool netboard_present = false;
+ 
+   enum Inputs
+diff --git a/Src/GameLoader.cpp b/Src/GameLoader.cpp
+index 932e609..466e5ea 100644
+--- a/Src/GameLoader.cpp
++++ b/Src/GameLoader.cpp
+@@ -258,6 +258,7 @@ static void PopulateGameInfo(Game *game, const Util::Config::Node &game_node)
+   game->year = game_node["identity/year"].ValueAsDefault<unsigned>(0);
+   game->stepping = game_node["hardware/stepping"].ValueAsDefault<std::string>("");
+   game->mpeg_board = game_node["hardware/mpeg_board"].ValueAsDefault<std::string>("");
++  game->pci_bridge = game_node["hardware/pci_bridge"].ValueAsDefault<std::string>("");
+   std::map<std::string, Game::AudioTypes> audio_types
+   {
+     { "",                      Game::STEREO_LR }, // default to stereo
+diff --git a/Src/Model3/Model3.cpp b/Src/Model3/Model3.cpp
+index 6c84421..cefbcec 100644
+--- a/Src/Model3/Model3.cpp
++++ b/Src/Model3/Model3.cpp
+@@ -3026,6 +3026,16 @@ Result CModel3::LoadGame(const Game &game, const ROMSet &rom_set)
+     return Result::FAIL;
+   }
+ 
++  if (!game.pci_bridge.empty())
++  {
++    if (game.pci_bridge == "MPC105")
++      PCIBridge.SetModel(0x105);
++    else if (game.pci_bridge == "MPC106")
++      PCIBridge.SetModel(0x106);
++    else
++      ErrorLog("Unknown PCI bridge specified in ROM set definition file (%s). Defaulting to MPC%X.", game.pci_bridge.c_str(), PCIBridge.GetModel());
++  }
++
+   // Initialize CPU
+   ppc_init(&ppc_config);
+   ppc_attach_bus(this);

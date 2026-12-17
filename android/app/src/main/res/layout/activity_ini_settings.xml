@@ -94,6 +94,15 @@
         android:text="VSync"
         style="?attr/materialButtonElevatedStyle" />
 
+      <com.google.android.material.button.MaterialButton
+        android:id="@+id/btn_jit"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        android:checkable="true"
+        android:text="JIT recompiler (faster)"
+        style="?attr/materialButtonElevatedStyle" />
+
       <com.google.android.material.textview.MaterialTextView
         android:id="@+id/ini_settings_audio_title"
         android:layout_width="match_parent"
