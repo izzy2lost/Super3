@@ -189,9 +189,9 @@ void AndroidInputSystem::SetVirtualStickFromNormalized(float x, float y)
   float sx = std::clamp((x - 0.5f) * 2.0f, -1.0f, 1.0f);
   float sy = std::clamp((y - 0.5f) * 2.0f, -1.0f, 1.0f);
 
-  // Apply a circular deadzone + a mild curve so the center is less twitchy.
+  // A circular deadzone, then linear up to full deflection at the knob's edge
   const float mag = std::sqrt(sx * sx + sy * sy);
-  constexpr float deadzone = 0.18f;
+  constexpr float deadzone = 0.12f;
   if (mag < deadzone)
   {
     m_virtualJoyX.store(0, std::memory_order_relaxed);
@@ -201,7 +201,6 @@ void AndroidInputSystem::SetVirtualStickFromNormalized(float x, float y)
 
   float scaled = (mag - deadzone) / (1.0f - deadzone);
   scaled = std::clamp(scaled, 0.0f, 1.0f);
-  scaled *= scaled;
 
   const float invMag = 1.0f / mag;
   sx = sx * invMag * scaled;
@@ -256,6 +255,16 @@ void AndroidInputSystem::ApplyConfig(const Util::Config::Node& config)
 
   m_touchThrottle.a = keySc(get("InputAccelerator", "KEY_W"), SDL_SCANCODE_W);
   m_touchBrake.a = keySc(get("InputBrake", "KEY_X"), SDL_SCANCODE_X);
+
+  // Lever buttons: the throttle's keys and the height lever's (a game has one or the other)
+  {
+    const SDL_Scancode thrUp = keySc(get("InputThrottleUp", "KEY_X"), SDL_SCANCODE_X);
+    const SDL_Scancode thrDown = keySc(get("InputThrottleDown", "KEY_Z"), SDL_SCANCODE_Z);
+    const SDL_Scancode hlUp = keySc(get("InputHeightLeverUp", "KEY_X"), SDL_SCANCODE_X);
+    const SDL_Scancode hlDown = keySc(get("InputHeightLeverDown", "KEY_Z"), SDL_SCANCODE_Z);
+    m_touchLeverUp = {thrUp, hlUp != thrUp ? hlUp : SDL_SCANCODE_UNKNOWN};
+    m_touchLeverDown = {thrDown, hlDown != thrDown ? hlDown : SDL_SCANCODE_UNKNOWN};
+  }
 
   m_touchShiftUp.a = keySc(get("InputGearShiftUp", "KEY_I"), SDL_SCANCODE_I);
   m_touchShiftDown.a = keySc(get("InputGearShiftDown", "KEY_K"), SDL_SCANCODE_K);
@@ -331,8 +340,7 @@ bool AndroidInputSystem::InitializeSystem()
   m_fingerHeldDir.clear();
   m_fingerHeldKey.clear();
   m_pulseUntilMs.clear();
-  m_mouseX = 0;
-  m_mouseY = 0;
+  CenterMouse();   // a centred stick/gun until touched (0,0 is the top-left corner)
   m_mouseWheelDir = 0;
   std::memset(m_mouseButtons, 0, sizeof(m_mouseButtons));
   std::memset(m_mouseButtonPulseUntilMs, 0, sizeof(m_mouseButtonPulseUntilMs));
@@ -545,6 +553,8 @@ void AndroidInputSystem::HandleTouch(const SDL_TouchFingerEvent& tf, bool down)
     case 1141: SetKeys(m_touchSkiPollRight, down); return;
     case 1142: SetKeys(m_touchSkiSelect1, down); return;
     case 1143: SetKeys(m_touchSkiSelect2, down); return;
+    case 1160: SetKeys(m_touchLeverUp, down); return;     // throttle / height lever up
+    case 1161: SetKeys(m_touchLeverDown, down); return;   // throttle / height lever down
     case 1126: // Gun games: FIRE (hold the trigger where the gun points, without moving it)
       m_fireButtonHeld = down && m_gunTouchEnabled;
       return;
@@ -573,6 +583,8 @@ void AndroidInputSystem::HandleTouch(const SDL_TouchFingerEvent& tf, bool down)
       {
         m_mousePadActive = false;
         m_mousePadFinger = 0;
+        if (m_virtualAnalogJoystickEnabled && !m_gunStickAimEnabled)
+          CenterMouse();   // a stick game's pad springs back, as the stick
       }
     }
     return;
@@ -793,6 +805,10 @@ void AndroidInputSystem::HandleTouch(const SDL_TouchFingerEvent& tf, bool down)
         SetMouseButton(0, false);
         m_gunFingerActive = false;
         m_gunFinger = 0;
+        // Analog stick games without stick aim: the touch is the stick, which
+        // springs back to the centre when let go
+        if (m_virtualAnalogJoystickEnabled && !m_gunStickAimEnabled)
+          CenterMouse();
       }
     }
     return;

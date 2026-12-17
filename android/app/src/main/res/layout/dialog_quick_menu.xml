@@ -83,6 +83,24 @@
         app:iconSize="24dp"
         app:iconTint="?attr/colorOnSurface" />
 
+    <!-- Analog stick games (Model 1/2, System 32): on-screen stick or touch pad -->
+    <com.google.android.material.button.MaterialButton
+        android:id="@+id/btn_analog_touch"
+        style="@style/Widget.Material3.Button.TextButton.Icon"
+        android:layout_width="match_parent"
+        android:layout_height="56dp"
+        android:gravity="start|center_vertical"
+        android:paddingStart="24dp"
+        android:paddingEnd="24dp"
+        android:text="@string/quick_menu_analog_use_pad"
+        android:textAlignment="viewStart"
+        android:visibility="gone"
+        app:icon="@drawable/stadia_controller_24px"
+        app:iconGravity="start"
+        app:iconPadding="32dp"
+        app:iconSize="24dp"
+        app:iconTint="?attr/colorOnSurface" />
+
     <!-- Gun games: invert up/down aim -->
     <com.google.android.material.button.MaterialButton
         android:id="@+id/btn_invert_gun_aim"

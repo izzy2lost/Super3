@@ -6,8 +6,9 @@ import android.view.MotionEvent
 import kotlin.math.abs
 
 /**
- * Remappable Model 3 inputs, mirroring Src/Inputs/Inputs.cpp. Each entry's [id] is the
- * Supermodel.ini key without its "Input" prefix.
+ * Remappable inputs, mirroring the cores' Src/Inputs/Inputs.cpp (Model 3, and Model 1/2 and
+ * System 32, which add a few). Each entry's [id] is the Supermodel.ini key without its "Input"
+ * prefix.
  */
 object ControlsCatalog {
     enum class Kind {
@@ -31,6 +32,8 @@ object ControlsCatalog {
         val type: String,
         val title: String,
         val inputs: List<InputDef>,
+        // Only the Model 1/2 and System 32 core has these inputs
+        val multiCoreOnly: Boolean = false,
     )
 
     private fun b(id: String, label: String, player: Int = 1) = InputDef(id, label, Kind.BUTTON, player)
@@ -305,11 +308,68 @@ object ControlsCatalog {
                     b("FishingTension", "Tension"),
                 ),
             ),
+            Group(
+                "analog_joystick2",
+                "Analog Joystick (P2)",
+                listOf(
+                    a("AnalogJoy2X", "X-Axis", 2),
+                    a("AnalogJoy2Y", "Y-Axis", 2),
+                    b("AnalogJoy2Left", "Left", 2),
+                    b("AnalogJoy2Right", "Right", 2),
+                    b("AnalogJoy2Up", "Up", 2),
+                    b("AnalogJoy2Down", "Down", 2),
+                    b("AnalogJoy2Trigger", "Trigger 1", 2),
+                    b("AnalogJoy2Trigger2", "Trigger 2", 2),
+                ),
+                multiCoreOnly = true,
+            ),
+            Group(
+                "throttle",
+                "Throttle",
+                listOf(
+                    a("Throttle", "Throttle"),
+                    b("ThrottleUp", "Throttle Up"),
+                    b("ThrottleDown", "Throttle Down"),
+                ),
+                multiCoreOnly = true,
+            ),
+            Group(
+                "flight_view4",
+                "Views",
+                listOf(
+                    b("FlightView1", "View 1"),
+                    b("FlightView2", "View 2"),
+                    b("FlightView3", "View 3"),
+                    b("FlightView4", "View 4"),
+                ),
+                multiCoreOnly = true,
+            ),
+            Group(
+                "height_lever",
+                "Height Lever",
+                listOf(
+                    a("HeightLever", "Lever"),
+                    b("HeightLeverUp", "Lever Up"),
+                    b("HeightLeverDown", "Lever Down"),
+                ),
+                multiCoreOnly = true,
+            ),
+            Group(
+                "desert_tank",
+                "Desert Tank",
+                listOf(
+                    b("DesertTankMachineGun", "Machine Gun"),
+                    b("DesertTankCannon", "Cannon"),
+                ),
+                multiCoreOnly = true,
+            ),
         )
 
-    fun groupsFor(inputTypes: Set<String>?): List<Group> {
-        if (inputTypes.isNullOrEmpty()) return groups
-        return groups.filter { it.type == "common" || it.type in inputTypes }
+    /** The groups of a game (its Games.xml input types), or of every game of a core when null. */
+    fun groupsFor(inputTypes: Set<String>?, multiCore: Boolean = false): List<Group> {
+        val ofCore = groups.filter { multiCore || !it.multiCoreOnly }
+        if (inputTypes.isNullOrEmpty()) return ofCore
+        return ofCore.filter { it.type == "common" || it.type in inputTypes }
     }
 
     // --- Mapping strings ---------------------------------------------------------------------

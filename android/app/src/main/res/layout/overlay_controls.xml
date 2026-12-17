@@ -140,6 +140,61 @@
             app:rippleColor="@color/overlay_ripple"
             app:strokeWidth="2dp" />
 
+        <!-- Throttle / height lever games (Wing War, Star Wars Arcade, Air Rescue):
+             hold to move the lever up or down; it stays where it is let go -->
+        <LinearLayout
+            android:id="@+id/overlay_lever"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="bottom|end"
+            android:layout_marginEnd="184dp"
+            android:layout_marginBottom="64dp"
+            android:gravity="center_horizontal"
+            android:orientation="vertical"
+            android:visibility="gone">
+
+            <TextView
+                android:id="@+id/overlay_lever_label"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="4dp"
+                android:text="THROTTLE"
+                android:textColor="@color/brand_silver"
+                android:textSize="11sp"
+                android:textStyle="bold" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/overlay_lever_up"
+                style="?attr/materialButtonOutlinedStyle"
+                android:layout_width="64dp"
+                android:layout_height="56dp"
+                android:insetTop="0dp"
+                android:insetBottom="0dp"
+                android:minHeight="0dp"
+                android:minWidth="0dp"
+                android:padding="0dp"
+                android:text="▲"
+                android:textSize="20sp"
+                app:rippleColor="@color/overlay_ripple"
+                app:strokeWidth="2dp" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/overlay_lever_down"
+                style="?attr/materialButtonOutlinedStyle"
+                android:layout_width="64dp"
+                android:layout_height="56dp"
+                android:layout_marginTop="8dp"
+                android:insetTop="0dp"
+                android:insetBottom="0dp"
+                android:minHeight="0dp"
+                android:minWidth="0dp"
+                android:padding="0dp"
+                android:text="▼"
+                android:textSize="20sp"
+                app:rippleColor="@color/overlay_ripple"
+                app:strokeWidth="2dp" />
+        </LinearLayout>
+
         <!-- Gun games: hold to fire where the gun points, without moving it -->
         <com.google.android.material.button.MaterialButton
             android:id="@+id/overlay_fire"

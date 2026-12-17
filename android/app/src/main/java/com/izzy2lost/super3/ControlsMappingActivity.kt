@@ -24,6 +24,8 @@ import kotlin.concurrent.thread
 /**
  * Remaps physical controller bindings by editing the Input* keys in Supermodel.ini, either in
  * [ Global ] or in a per-game [ romname ] section (which overrides Global for that game only).
+ * Model 3 games use Config/Supermodel.ini; Model 1/2 and System 32 games (EXTRA_SUBDIR =
+ * MultiCore.DIR) their core's own MultiCore/Config/Supermodel.ini.
  */
 class ControlsMappingActivity : AppCompatActivity() {
     companion object {
@@ -44,6 +46,8 @@ class ControlsMappingActivity : AppCompatActivity() {
     private var iniDoc: DocumentFile? = null
     private var iniLines: MutableList<String> = mutableListOf()
     private var defaultLines: List<String> = emptyList()
+    private var subdir: String? = null
+    private val multiCore: Boolean get() = subdir == MultiCore.DIR
     private var busy = false
 
     private val sectionName: String get() = gameName ?: GLOBAL
@@ -65,8 +69,14 @@ class ControlsMappingActivity : AppCompatActivity() {
         }
 
         gameName = intent.getStringExtra(EXTRA_GAME_NAME)?.takeIf { it.isNotBlank() }
+        subdir = intent.getStringExtra(IniEditorActivity.EXTRA_SUBDIR)?.takeIf { it.isNotBlank() }
         val gameTitle = intent.getStringExtra(EXTRA_GAME_TITLE)
-        toolbar.subtitle = if (gameName == null) "All games" else (gameTitle ?: gameName)
+        toolbar.subtitle =
+            when {
+                gameName != null -> gameTitle ?: gameName
+                multiCore -> "All Model 1, Model 2 and System 32 games"
+                else -> "All Model 3 games"
+            }
 
         toolbar.setOnMenuItemClickListener { item ->
             when (item.itemId) {
@@ -88,15 +98,19 @@ class ControlsMappingActivity : AppCompatActivity() {
         setBusy(true, "Loading...")
         val game = gameName
         thread(name = "Super3ControlsLoad") {
-            val doc = IniDocumentStore.ensureIniDocument(this, treeUri)
+            val doc = IniDocumentStore.ensureIniDocument(this, treeUri, subdir)
             val text = doc?.let { IniDocumentStore.readIniText(this, it) }
+            // The bindings each core uses when Supermodel.ini sets none
+            val defaultsAsset =
+                if (multiCore) "${MultiCore.ASSETS_DIR}/Config/${MultiCore.INPUT_DEFAULTS}" else "Config/Supermodel.ini"
             val defaults =
                 runCatching {
-                    assets.open("Config/Supermodel.ini").bufferedReader().use { it.readText() }
+                    assets.open(defaultsAsset).bufferedReader().use { it.readText() }
                 }.getOrNull().orEmpty()
             val types =
                 game?.let {
-                    val gamesXml = File(getExternalFilesDir(null), "super3/Config/Games.xml")
+                    val userRoot = File(getExternalFilesDir(null), "super3")
+                    val gamesXml = if (multiCore) MultiCore.gamesXml(userRoot) else File(userRoot, "Config/Games.xml")
                     if (gamesXml.exists()) GameInputsIndex.inputTypes(gamesXml.absolutePath, it) else null
                 }
             runOnUiThread {
@@ -109,7 +123,7 @@ class ControlsMappingActivity : AppCompatActivity() {
                 iniDoc = doc
                 iniLines = text.split("\n").toMutableList()
                 defaultLines = defaults.split("\n")
-                groups = ControlsCatalog.groupsFor(types)
+                groups = ControlsCatalog.groupsFor(types, multiCore)
                 setBusy(false, null)
                 refreshRows()
             }
@@ -135,8 +149,12 @@ class ControlsMappingActivity : AppCompatActivity() {
         adapter.submit(rows)
     }
 
+    // As the core merges them: the defaults (global, then the game's), then Supermodel.ini
+    // (global, then the game's), so a global mapping applies over a game's default
     private fun effectiveGlobalValue(def: ControlsCatalog.InputDef): String? {
-        return IniSections.read(iniLines, GLOBAL, def.iniKey) ?: defaultGlobalValue(def)
+        return IniSections.read(iniLines, GLOBAL, def.iniKey)
+            ?: gameName?.let { IniSections.read(defaultLines, it, def.iniKey) }
+            ?: defaultGlobalValue(def)
     }
 
     private fun defaultGlobalValue(def: ControlsCatalog.InputDef): String? {
@@ -274,7 +292,7 @@ class ControlsMappingActivity : AppCompatActivity() {
     }
 
     private fun resetAll() {
-        val allInputs = ControlsCatalog.groups.flatMap { it.inputs }
+        val allInputs = ControlsCatalog.groupsFor(null, multiCore).flatMap { it.inputs }
         val sets = HashMap<String, String>()
         val removes = HashSet<String>()
         removes.add(KEY_CONTROLLER_SHORTCUTS)

@@ -56,6 +56,8 @@ open class Super3Activity : SDLActivity() {
     private var overlayControlsEnabled: Boolean = true
     private var gunAimInverted: Boolean = false
     private var gunGameLoaded: Boolean = false
+    // Model 1/2 and System 32 analog stick games: the overlay offers a stick or a touch pad
+    private var analogStickGame: Boolean = false
     private var gyroSteeringEnabled: Boolean = false
     private var menuPaused = false
     private var quickMenuOpen = false
@@ -251,8 +253,22 @@ open class Super3Activity : SDLActivity() {
                 )
 
         val showFightButtons = isFighting || isSpikeout || isSoccer || isTwinJoysticks || isFishing || isSki
+        // Model 1/2 and System 32 analog stick games (Air Rescue, Wing War, Star Wars
+        // Arcade...): an on-screen stick that springs back, or a touch pad (quick menu),
+        // not Star Wars Trilogy's aim pad. Both are set up; applyAnalogTouchMode() shows one
+        val analogStick = needsAimStickAndButtons && !isGunGame && isMultiCore
+        analogStickGame = analogStick
         val showAimPad = isGunGame || needsAimStickAndButtons
-        val showFightStick = (showFightButtons || isMagTruck) && !showAimPad
+        val showFightStick = (showFightButtons || isMagTruck || analogStick) && !(showAimPad && !analogStick)
+
+        // Throttle (Wing War, Star Wars Arcade) or height lever (Air Rescue): a lever the
+        // ▲/▼ buttons move; driving games (Desert Tank) keep their pedals there
+        val leverKind =
+            when {
+                !isMultiCore || isRacing || game.isBlank() || gamesXml.isBlank() -> null
+                GameInputsIndex.hasAnyInputType(gamesXml, game, setOf("throttle", "height_lever")) -> "THROTTLE"
+                else -> null
+            }
         val showExtraButtons = showFightButtons || needsAimStickAndButtons
 
         val shifterEnabled = getSharedPreferences("super3_prefs", MODE_PRIVATE)
@@ -300,6 +316,10 @@ open class Super3Activity : SDLActivity() {
 
         overlay.findViewById<View>(R.id.overlay_mouse_pad)?.visibility =
             if (showAimPad) View.VISIBLE else View.GONE
+
+        overlay.findViewById<View>(R.id.overlay_lever)?.visibility =
+            if (leverKind != null) View.VISIBLE else View.GONE
+        overlay.findViewById<TextView>(R.id.overlay_lever_label)?.text = leverKind ?: ""
 
         overlay.findViewById<View>(R.id.overlay_fight_buttons)?.visibility =
             if (showExtraButtons) View.VISIBLE else View.GONE
@@ -436,10 +456,25 @@ open class Super3Activity : SDLActivity() {
                 val h = v.height.toFloat().coerceAtLeast(1f)
                 val cx = w / 2f
                 val cy = h / 2f
-                val dx = ((ev.x - cx) / cx).coerceIn(-1f, 1f)
-                val dy = ((ev.y - cy) / cy).coerceIn(-1f, 1f)
-
                 val radiusPx = (w.coerceAtMost(h) * 0.32f).coerceAtLeast(1f)
+                val dx: Float
+                val dy: Float
+                if (analogStick) {
+                    // Analog stick: full deflection where the knob stops (its travel
+                    // radius), within a circle
+                    var ax = (ev.x - cx) / radiusPx
+                    var ay = (ev.y - cy) / radiusPx
+                    val m = kotlin.math.sqrt(ax * ax + ay * ay)
+                    if (m > 1f) {
+                        ax /= m
+                        ay /= m
+                    }
+                    dx = ax
+                    dy = ay
+                } else {
+                    dx = ((ev.x - cx) / cx).coerceIn(-1f, 1f)
+                    dy = ((ev.y - cy) / cy).coerceIn(-1f, 1f)
+                }
                 knob?.translationX = dx * radiusPx
                 knob?.translationY = dy * radiusPx
 
@@ -511,6 +546,12 @@ open class Super3Activity : SDLActivity() {
             overlay.findViewById<View>(R.id.overlay_mouse_pad)?.setOnTouchListener(null)
         }
 
+        if (leverKind != null) {
+            bindHeld(R.id.overlay_lever_up, fingerId = 1160, x = 0.85f, y = 0.35f)
+            bindHeld(R.id.overlay_lever_down, fingerId = 1161, x = 0.85f, y = 0.80f)
+        }
+
+        applyAnalogTouchMode()
         applyOverlayControlsEnabled(overlayControlsEnabled, persist = false)
 
         if (isRacing || isMagTruck) {
@@ -831,6 +872,7 @@ open class Super3Activity : SDLActivity() {
         val btnGyroSteering = dialogView.findViewById<MaterialButton>(R.id.btn_gyro_steering)
         val btnDaytonaTiming = dialogView.findViewById<MaterialButton>(R.id.btn_daytona_timing)
         val btnInvertGunAim = dialogView.findViewById<MaterialButton>(R.id.btn_invert_gun_aim)
+        val btnAnalogTouch = dialogView.findViewById<MaterialButton>(R.id.btn_analog_touch)
         val btnExitGame = dialogView.findViewById<MaterialButton>(R.id.btn_exit_game)
 
         // Set initial text states
@@ -838,6 +880,9 @@ open class Super3Activity : SDLActivity() {
         btnGyroSteering.text = getString(if (gyroSteeringEnabled) R.string.quick_menu_disable_gyro else R.string.quick_menu_enable_gyro)
         btnInvertGunAim.text = getString(if (gunAimInverted) R.string.quick_menu_gun_aim_normal else R.string.quick_menu_gun_aim_invert)
         btnInvertGunAim.visibility = if (gunGameLoaded && supportsGunAimInvert) View.VISIBLE else View.GONE
+        btnAnalogTouch.text =
+            getString(if (analogTouchStick) R.string.quick_menu_analog_use_pad else R.string.quick_menu_analog_use_stick)
+        btnAnalogTouch.visibility = if (analogStickGame) View.VISIBLE else View.GONE
         val game = gameName
         val legacy = if (game.isNotBlank()) {
             loadTimingFromIni(game)
@@ -881,6 +926,12 @@ open class Super3Activity : SDLActivity() {
             dialog.dismiss()
         }
 
+        btnAnalogTouch.setOnClickListener {
+            prefs.edit().putBoolean("analog_touch_stick", !analogTouchStick).apply()
+            applyAnalogTouchMode()
+            dialog.dismiss()
+        }
+
         btnInvertGunAim.setOnClickListener {
             applyGunAimInverted(!gunAimInverted, persist = true)
             dialog.dismiss()
@@ -920,6 +971,18 @@ open class Super3Activity : SDLActivity() {
         val overlay = overlayView
         overlay?.findViewById<View>(R.id.overlay_controls_root)?.visibility = if (enabled) View.VISIBLE else View.GONE
         overlay?.visibility = if (enabled) View.VISIBLE else View.GONE
+    }
+
+    private val analogTouchStick: Boolean
+        get() = prefs.getBoolean("analog_touch_stick", true)
+
+    // Analog stick games of the second core: the on-screen stick or the touch pad
+    private fun applyAnalogTouchMode() {
+        if (!analogStickGame) return
+        val overlay = overlayView ?: return
+        val stick = analogTouchStick
+        overlay.findViewById<View>(R.id.overlay_fight_stick)?.visibility = if (stick) View.VISIBLE else View.GONE
+        overlay.findViewById<View>(R.id.overlay_mouse_pad)?.visibility = if (stick) View.GONE else View.VISIBLE
     }
 
     // Gun aim inversion lives in the shared input system of the second core and

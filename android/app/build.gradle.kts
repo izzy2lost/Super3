@@ -153,6 +153,7 @@ abstract class CopyMultiCoreAssets : DefaultTask() {
   @get:InputDirectory abstract val coreDir: DirectoryProperty
   @get:InputFile abstract val iniFile: RegularFileProperty
   @get:InputFile abstract val controllerDb: RegularFileProperty
+  @get:InputFile abstract val inputDefaults: RegularFileProperty
   @get:OutputDirectory abstract val outputDir: DirectoryProperty
   @get:Inject abstract val fs: FileSystemOperations
 
@@ -168,6 +169,7 @@ abstract class CopyMultiCoreAssets : DefaultTask() {
       from(File(core, "Assets")) { into("MultiCore/Assets") }
       from(iniFile) { into("MultiCore/Config") }
       from(controllerDb) { into("MultiCore/Config") }
+      from(inputDefaults) { into("MultiCore/Config") }
     }
   }
 }
@@ -176,6 +178,7 @@ val copyMultiCoreAssets = tasks.register<CopyMultiCoreAssets>("copyMultiCoreAsse
   coreDir.set(rootProject.layout.projectDirectory.dir("../Cores/Supermodel"))
   iniFile.set(layout.projectDirectory.file("src/multicore/Supermodel.ini"))
   controllerDb.set(layout.projectDirectory.file("src/main/assets/Config/gamecontrollerdb.txt"))
+  inputDefaults.set(layout.projectDirectory.file("src/multicore/InputDefaults.ini"))
 }
 
 androidComponents {

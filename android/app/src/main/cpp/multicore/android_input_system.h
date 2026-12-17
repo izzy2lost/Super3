@@ -167,6 +167,9 @@ private:
 
   DualScancode m_touchThrottle{SDL_SCANCODE_W, SDL_SCANCODE_UNKNOWN};
   DualScancode m_touchBrake{SDL_SCANCODE_X, SDL_SCANCODE_UNKNOWN};
+  // Overlay lever buttons (fingers 1160/1161): throttle or height lever up/down
+  DualScancode m_touchLeverUp{SDL_SCANCODE_X, SDL_SCANCODE_UNKNOWN};
+  DualScancode m_touchLeverDown{SDL_SCANCODE_Z, SDL_SCANCODE_UNKNOWN};
 
   DualScancode m_touchShiftUp{SDL_SCANCODE_I, SDL_SCANCODE_UNKNOWN};
   DualScancode m_touchShiftDown{SDL_SCANCODE_K, SDL_SCANCODE_UNKNOWN};

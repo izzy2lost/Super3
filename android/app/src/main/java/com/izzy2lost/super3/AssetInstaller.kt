@@ -60,21 +60,23 @@ object AssetInstaller {
 
     // The second core's folder (MultiCore/: Config, Assets, NVRAM, Saves), from
     // the APK's MultiCore assets, which the build copies from Cores/Supermodel.
-    // As above, user files are kept, except Games.xml: it describes the ROM sets
-    // this core build expects, so it always matches the APK's.
+    // As above, user files are kept, except Games.xml and InputDefaults.ini:
+    // they describe the ROM sets and default bindings of this core build, so
+    // they always match the APK's (user bindings go in Supermodel.ini).
     private fun installMultiCore(context: Context, internalUserRoot: File) {
         val root = MultiCore.dataRoot(internalUserRoot)
         copyAssetTree(context, MultiCore.ASSETS_DIR, root)
         File(root, "NVRAM").mkdirs()
         File(root, "Saves").mkdirs()
 
-        val gamesXmlAsset = "${MultiCore.ASSETS_DIR}/Config/Games.xml"
-        val gamesXml = MultiCore.gamesXml(internalUserRoot)
-        runCatching {
-            val bundled = context.assets.open(gamesXmlAsset).use { it.readBytes() }
-            if (!gamesXml.exists() || !gamesXml.readBytes().contentEquals(bundled)) {
-                gamesXml.parentFile?.mkdirs()
-                gamesXml.writeBytes(bundled)
+        for (name in listOf("Games.xml", MultiCore.INPUT_DEFAULTS)) {
+            val target = File(File(root, "Config"), name)
+            runCatching {
+                val bundled = context.assets.open("${MultiCore.ASSETS_DIR}/Config/$name").use { it.readBytes() }
+                if (!target.exists() || !target.readBytes().contentEquals(bundled)) {
+                    target.parentFile?.mkdirs()
+                    target.writeBytes(bundled)
+                }
             }
         }
     }

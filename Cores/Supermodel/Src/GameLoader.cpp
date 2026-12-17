@@ -1602,6 +1602,30 @@ bool GameLoader::Load(Game *game, ROMSet *rom_set, const std::string &zipfilenam
     }
   }
 
+  // Split ROM sets made for another parent/clone layout (MAME's, which can
+  // pick another version of the game as the parent) keep the shared files in
+  // the zip of another version: also read the zips of the family's other
+  // versions found next to this one (files are matched by their CRC32)
+  {
+    const std::string family = game->parent.empty() ? game->name : game->parent;
+    const std::filesystem::path dir = std::filesystem::path(zipfilename).parent_path();
+    for (auto &v: m_game_info_by_game)
+    {
+      const Game &other = v.second;
+      if (other.name == game->name || other.name == loading || other.name == game->parent)
+        continue;
+      if (other.name != family && other.parent != family)
+        continue;
+      std::string other_zipfilename = (dir / (other.name + ".zip")).make_preferred().string();
+      std::error_code ec;
+      if (std::filesystem::exists(other_zipfilename, ec))
+      {
+        InfoLog("Also reading '%s' (another version of '%s').", other_zipfilename.c_str(), game->name.c_str());
+        LoadZipArchive(&zip, other_zipfilename);
+      }
+    }
+  }
+
   // Load
   bool error = LoadROMs(rom_set, game->name, zip);
   if (error)

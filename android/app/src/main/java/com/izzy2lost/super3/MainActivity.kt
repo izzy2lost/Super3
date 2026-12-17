@@ -290,7 +290,7 @@ class MainActivity : AppCompatActivity() {
 
         btnControllerMapping.setOnClickListener {
             drawerLayout.closeDrawer(GravityCompat.START)
-            openControllerMapping(null)
+            chooseControllerMappingSystem()
         }
 
         btnEditMultiCoreIni.setOnClickListener {
@@ -508,7 +508,16 @@ class MainActivity : AppCompatActivity() {
             .show()
     }
 
-    private fun openControllerMapping(game: GameDef?) {
+    // The two cores keep separate settings, so the mapping for all games is per core
+    private fun chooseControllerMappingSystem() {
+        val options = arrayOf("Model 3 games", "Model 1, Model 2 and System 32 games")
+        MaterialAlertDialogBuilder(this)
+            .setTitle("Controller mapping")
+            .setItems(options) { _, which -> openControllerMapping(null, multiCore = which == 1) }
+            .show()
+    }
+
+    private fun openControllerMapping(game: GameDef?, multiCore: Boolean = game != null && MultiCore.isMultiCoreGame(game)) {
         val tree = userTreeUri
         if (tree == null) {
             Toast.makeText(this, "Pick a data folder first", Toast.LENGTH_SHORT).show()
@@ -517,6 +526,7 @@ class MainActivity : AppCompatActivity() {
         val intent =
             Intent(this, ControlsMappingActivity::class.java).apply {
                 putExtra(IniEditorActivity.EXTRA_TREE_URI, tree.toString())
+                if (multiCore) putExtra(IniEditorActivity.EXTRA_SUBDIR, MultiCore.DIR)
                 if (game != null) {
                     putExtra(ControlsMappingActivity.EXTRA_GAME_NAME, game.name)
                     putExtra(ControlsMappingActivity.EXTRA_GAME_TITLE, game.displayName)
@@ -1547,6 +1557,16 @@ class MainActivity : AppCompatActivity() {
                 }
             }
 
+            // The second core also reads the zips of the game's other versions
+            // (Cores/patches/0002): a split set made for MAME, which can pick
+            // another version as the parent, keeps the shared files there
+            if (multi) {
+                for (zipBase in familyRomZips(game, multiGames) - required.toSet()) {
+                    val doc = docs[zipBase] ?: continue
+                    copyDocToCacheIfNeeded(doc, File(cacheDir, "$zipBase.zip"))
+                }
+            }
+
             val romPath = File(cacheDir, "${game.name}.zip").absolutePath
             val gamesXmlPath =
                 if (multi) MultiCore.gamesXml(internalRoot).absolutePath
@@ -1581,6 +1601,12 @@ class MainActivity : AppCompatActivity() {
         }
 
         return required
+    }
+
+    /** Every version of the game: its family's parent and all of the parent's clones. */
+    private fun familyRomZips(game: GameDef, list: List<GameDef>): List<String> {
+        val root = game.parent?.takeIf { it.isNotBlank() } ?: game.name
+        return list.filter { it.name == root || it.parent == root }.map { it.name }
     }
 
     private fun copyDocToCacheIfNeeded(doc: DocumentFile, outFile: File): Boolean {

@@ -25,6 +25,8 @@
   <string name="quick_menu_hide_touch_controls">Hide touch controls</string>
   <string name="quick_menu_enable_gyro">Enable gyro steering</string>
   <string name="quick_menu_disable_gyro">Disable gyro steering</string>
+  <string name="quick_menu_analog_use_pad">Use touch pad instead of stick</string>
+  <string name="quick_menu_analog_use_stick">Use stick instead of touch pad</string>
   <string name="quick_menu_gun_aim_invert">Invert gun aim (up/down)</string>
   <string name="quick_menu_gun_aim_normal">Normal gun aim (up/down)</string>
   <string name="timing_legacy">Timing: Legacy</string>

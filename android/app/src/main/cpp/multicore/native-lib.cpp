@@ -480,6 +480,30 @@ struct Super3Host {
   {
     BuildBaseConfig();
 
+    // Android's default bindings (Config/InputDefaults.ini, from the APK:
+    // Supermodel's desktop defaults number controller buttons differently),
+    // global then the game's section
+    const std::string defaultsPath = JoinPath(JoinPath(DataRoot(), "Config"), "InputDefaults.ini");
+    if (std::filesystem::exists(defaultsPath)) {
+      Util::Config::Node defaults{"Global"};
+      if (Util::Config::FromINIFile(&defaults, defaultsPath)) {
+        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "Failed to parse %s", defaultsPath.c_str());
+      } else {
+        {
+          Util::Config::Node merged{"Global"};
+          Util::Config::MergeINISections(&merged, config, defaults);
+          config = merged;
+        }
+        if (!gameSectionName.empty()) {
+          if (const Util::Config::Node* section = defaults.TryGet(gameSectionName)) {
+            Util::Config::Node merged{"Global"};
+            Util::Config::MergeINISections(&merged, config, *section);
+            config = merged;
+          }
+        }
+      }
+    }
+
     const std::string iniPath = JoinPath(JoinPath(DataRoot(), "Config"), "Supermodel.ini");
     if (!std::filesystem::exists(iniPath)) {
       SDL_Log("Supermodel.ini not found at %s (using built-in defaults)", iniPath.c_str());
@@ -550,7 +574,10 @@ struct Super3Host {
         (game.inputs & (Game::INPUT_GUN1 | Game::INPUT_GUN2 | Game::INPUT_ANALOG_GUN1 | Game::INPUT_ANALOG_GUN2)) != 0;
       const bool analogJoystickGame = (game.inputs & (Game::INPUT_ANALOG_JOYSTICK | Game::INPUT_ANALOG_JOYSTICK2)) != 0;
       inputSystem->SetGunTouchEnabled(gunGame || analogJoystickGame);
-      inputSystem->SetGunStickAimEnabled(gunGame || analogJoystickGame);
+      // The controller's stick moves a gun's sight like a cursor; in flight and
+      // stick games (Wing War, Star Wars Arcade, Sky Target...) it stays a
+      // stick that springs back to the centre
+      inputSystem->SetGunStickAimEnabled(gunGame);
 
       const bool analogGunGame = (game.inputs & (Game::INPUT_ANALOG_GUN1 | Game::INPUT_ANALOG_GUN2)) != 0;
       inputSystem->SetVirtualAnalogGunEnabled(analogGunGame);

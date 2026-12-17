@@ -36,6 +36,7 @@ for p in Cores/patches/*.patch; do
 done
 
 python3 Scripts/gen-multicore-default-config.py
+python3 Scripts/gen-multicore-input-defaults.py
 
 cat > "$DEST/SOURCE.txt" <<TXT
 Sega Model 1, Model 2 and System 32 core for SUPER3 (Android).
