@@ -1,6 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<!-- Scrolls: in landscape on a phone the menu is taller than the screen -->
+<androidx.core.widget.NestedScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:fadeScrollbars="false"
+    android:scrollbarStyle="outsideOverlay"
+    android:scrollbars="vertical">
+
+<LinearLayout
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:orientation="vertical"
@@ -75,6 +83,24 @@
         app:iconSize="24dp"
         app:iconTint="?attr/colorOnSurface" />
 
+    <!-- Gun games: invert up/down aim -->
+    <com.google.android.material.button.MaterialButton
+        android:id="@+id/btn_invert_gun_aim"
+        style="@style/Widget.Material3.Button.TextButton.Icon"
+        android:layout_width="match_parent"
+        android:layout_height="56dp"
+        android:gravity="start|center_vertical"
+        android:paddingStart="24dp"
+        android:paddingEnd="24dp"
+        android:text="@string/quick_menu_gun_aim_invert"
+        android:textAlignment="viewStart"
+        android:visibility="gone"
+        app:icon="@drawable/swap_vert_24px"
+        app:iconGravity="start"
+        app:iconPadding="32dp"
+        app:iconSize="24dp"
+        app:iconTint="?attr/colorOnSurface" />
+
     <!-- Daytona Timing -->
     <com.google.android.material.button.MaterialButton
         android:id="@+id/btn_daytona_timing"
@@ -104,3 +130,5 @@
         android:textColor="?attr/colorOnSurfaceVariant" />
 
 </LinearLayout>
+
+</androidx.core.widget.NestedScrollView>

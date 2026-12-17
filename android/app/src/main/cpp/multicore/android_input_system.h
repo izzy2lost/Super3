@@ -34,6 +34,10 @@ public:
   // the gun within this area (the picture is letterboxed on most screens).
   void SetTouchGameArea(float x, float y, float w, float h);
 
+  // Gun games: invert up/down of the aim stick and the aim pad (an app
+  // setting, set from Java at any time, also before a game runs).
+  static void SetInvertGunAimY(bool invert) { s_invertGunAimY.store(invert, std::memory_order_relaxed); }
+
   // Called from the SDL event loop (main thread).
   void HandleEvent(const SDL_Event& ev);
 
@@ -213,6 +217,7 @@ private:
   bool m_controllerShortcuts = true;
 
   bool m_gunTouchEnabled = false;
+  static inline std::atomic<bool> s_invertGunAimY{false};
   bool m_fireButtonHeld = false;   // overlay FIRE (finger 1126): trigger at the current aim
   float m_gameAreaX = 0.0f, m_gameAreaY = 0.0f, m_gameAreaW = 1.0f, m_gameAreaH = 1.0f;
   bool m_gunStickAimEnabled = false;

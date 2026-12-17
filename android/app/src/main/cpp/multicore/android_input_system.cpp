@@ -870,7 +870,9 @@ void AndroidInputSystem::HandleTouchMotion(const SDL_TouchFingerEvent& tf)
   if (m_mousePadActive && tf.fingerId == m_mousePadFinger)
   {
     const float dx = tf.x - m_mousePadLastX;
-    const float dy = tf.y - m_mousePadLastY;
+    float dy = tf.y - m_mousePadLastY;
+    if (s_invertGunAimY.load(std::memory_order_relaxed))
+      dy = -dy;
     m_mousePadLastX = tf.x;
     m_mousePadLastY = tf.y;
 
@@ -1136,6 +1138,8 @@ void AndroidInputSystem::UpdateGunStickAim(uint32_t nowMs)
   const float invMag = 1.0f / mag;
   fx = fx * invMag * scaled;
   fy = fy * invMag * scaled;
+  if (s_invertGunAimY.load(std::memory_order_relaxed))
+    fy = -fy;
 
   const int w = (m_dispW > 0) ? (int)m_dispW : 496;
   const int h = (m_dispH > 0) ? (int)m_dispH : 384;

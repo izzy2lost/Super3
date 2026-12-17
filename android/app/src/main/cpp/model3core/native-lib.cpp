@@ -1386,6 +1386,12 @@ Java_com_izzy2lost_super3_Super3Activity_nativeGetLoadedGameName(JNIEnv* env, jo
   return env->NewStringUTF(g_host->game.name.c_str());
 }
 
+extern "C" JNIEXPORT void JNICALL
+Java_com_izzy2lost_super3_Super3Activity_nativeSetInvertGunAimY(JNIEnv*, jobject, jboolean invert)
+{
+  AndroidInputSystem::SetInvertGunAimY(invert == JNI_TRUE);
+}
+
 extern "C" JNIEXPORT jboolean JNICALL
 Java_com_izzy2lost_super3_Super3Activity_nativeSetGyroSteer(JNIEnv*, jobject, jfloat steer)
 {

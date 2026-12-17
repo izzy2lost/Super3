@@ -54,6 +54,8 @@ open class Super3Activity : SDLActivity() {
     private val mainHandler = Handler(Looper.getMainLooper())
     private var overlayView: View? = null
     private var overlayControlsEnabled: Boolean = true
+    private var gunAimInverted: Boolean = false
+    private var gunGameLoaded: Boolean = false
     private var gyroSteeringEnabled: Boolean = false
     private var menuPaused = false
     private var quickMenuOpen = false
@@ -203,6 +205,7 @@ open class Super3Activity : SDLActivity() {
             game.isNotBlank() &&
                 gamesXml.isNotBlank() &&
                 GameInputsIndex.hasAnyInputType(gamesXml, game, setOf("gun1", "gun2", "analog_gun1", "analog_gun2"))
+        gunGameLoaded = isGunGame
 
         val isSoccer =
             game.isNotBlank() &&
@@ -778,6 +781,7 @@ open class Super3Activity : SDLActivity() {
         applyImmersiveMode()
         gyroSteeringEnabled = prefs.getBoolean("gyro_steering_enabled", false)
         startGyroSteering()
+        applyGunAimInverted(prefs.getBoolean("gun_aim_inverted", false), persist = false)
     }
 
     override fun onPause() {
@@ -826,11 +830,14 @@ open class Super3Activity : SDLActivity() {
         val btnTouchControls = dialogView.findViewById<MaterialButton>(R.id.btn_touch_controls)
         val btnGyroSteering = dialogView.findViewById<MaterialButton>(R.id.btn_gyro_steering)
         val btnDaytonaTiming = dialogView.findViewById<MaterialButton>(R.id.btn_daytona_timing)
+        val btnInvertGunAim = dialogView.findViewById<MaterialButton>(R.id.btn_invert_gun_aim)
         val btnExitGame = dialogView.findViewById<MaterialButton>(R.id.btn_exit_game)
 
         // Set initial text states
         btnTouchControls.text = getString(if (overlayControlsEnabled) R.string.quick_menu_hide_touch_controls else R.string.quick_menu_show_touch_controls)
         btnGyroSteering.text = getString(if (gyroSteeringEnabled) R.string.quick_menu_disable_gyro else R.string.quick_menu_enable_gyro)
+        btnInvertGunAim.text = getString(if (gunAimInverted) R.string.quick_menu_gun_aim_normal else R.string.quick_menu_gun_aim_invert)
+        btnInvertGunAim.visibility = if (gunGameLoaded && supportsGunAimInvert) View.VISIBLE else View.GONE
         val game = gameName
         val legacy = if (game.isNotBlank()) {
             loadTimingFromIni(game)
@@ -874,6 +881,11 @@ open class Super3Activity : SDLActivity() {
             dialog.dismiss()
         }
 
+        btnInvertGunAim.setOnClickListener {
+            applyGunAimInverted(!gunAimInverted, persist = true)
+            dialog.dismiss()
+        }
+
         btnDaytonaTiming.setOnClickListener {
             val current = if (game.isNotBlank()) loadTimingFromIni(game) else prefs.getBoolean("timing_legacy_default", true)
             val legacy = !current
@@ -908,6 +920,23 @@ open class Super3Activity : SDLActivity() {
         val overlay = overlayView
         overlay?.findViewById<View>(R.id.overlay_controls_root)?.visibility = if (enabled) View.VISIBLE else View.GONE
         overlay?.visibility = if (enabled) View.VISIBLE else View.GONE
+    }
+
+    // Gun aim inversion lives in the shared input system of the second core and
+    // the libretro Model 3 core; the legacy core's library has no such call.
+    private val supportsGunAimInvert: Boolean
+        get() = isMultiCore || BuildConfig.MODEL3_CORE != "legacy"
+
+    // Inverts up/down of the aim stick and aim pad in gun games (touch-to-shoot
+    // still hits where the finger is).
+    private fun applyGunAimInverted(inverted: Boolean, persist: Boolean) {
+        gunAimInverted = inverted
+        if (persist) {
+            prefs.edit().putBoolean("gun_aim_inverted", inverted).apply()
+        }
+        if (supportsGunAimInvert) {
+            nativeSetInvertGunAimY(inverted)
+        }
     }
 
     private fun applyGyroSteeringEnabled(enabled: Boolean, persist: Boolean) {
@@ -1392,6 +1421,7 @@ open class Super3Activity : SDLActivity() {
     private external fun nativeRequestLoadState(slot: Int): Boolean
     private external fun nativeGetLoadedGameName(): String?
     private external fun nativeSetGyroSteer(steer: Float): Boolean
+    private external fun nativeSetInvertGunAimY(invert: Boolean)
 
     private class SaveSlotAdapter(
         private val slots: List<SaveSlot>,
