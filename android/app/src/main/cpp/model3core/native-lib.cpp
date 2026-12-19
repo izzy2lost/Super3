@@ -230,6 +230,9 @@ struct Super3Host {
   FrameLayout layout;
   int aaValue = 1;
   bool renderersAttached = false;
+  // The scissor box the renderers draw within, as the desktop's (see SetScissor())
+  GLint scissorX = 0, scissorY = 0;
+  GLsizei scissorW = 0, scissorH = 0;
 
   Super3Host() { BuildBaseConfig(); }
 
@@ -764,6 +767,7 @@ struct Super3Host {
                                        layout.totalXRes * aa, layout.totalYRes * aa, renderTarget))
       return fail("3D renderer Init failed");
 
+    SetScissor(wide, aa);
     emu->AttachRenderers(render2d.get(), render3d.get(), superAA.get());
 
     if (firstTime) {
@@ -780,6 +784,37 @@ struct Super3Host {
         emu->ResumeThreads();
     }
     return true;
+  }
+
+  // The scissor box the renderers draw within, as the desktop sets it once
+  // (OSD/SDL/Main.cpp) and the renderers rely on: the game area, less the 2D
+  // layer's 2 pixel correction on each side; with the widescreen hack the
+  // frame's whole width. Without it, the frame clears the game draws (the
+  // white screen of a Model 3 booting, with 3D rendering off) cover the
+  // border too, and show past the 2D layer, which is drawn 2 pixels left and
+  // up of the game area.
+  void SetScissor(bool wide, unsigned aa)
+  {
+    const unsigned correction = (unsigned)((layout.yRes / 384.0) * 2.0 + 0.5);
+    if (wide) {
+      scissorX = 0;
+      scissorY = (GLint)(correction * aa);
+      scissorW = (GLsizei)(layout.totalXRes * aa);
+      scissorH = (GLsizei)((layout.totalYRes - std::min(layout.totalYRes, correction * 2)) * aa);
+    } else {
+      scissorX = (GLint)((layout.xOffset + correction) * aa);
+      scissorY = (GLint)((layout.yOffset + correction) * aa);
+      scissorW = (GLsizei)((layout.xRes - std::min(layout.xRes, correction * 2)) * aa);
+      scissorH = (GLsizei)((layout.yRes - std::min(layout.yRes, correction * 2)) * aa);
+    }
+  }
+
+  // Main thread: before the emulator draws a frame. The scissor is set every
+  // frame, as the presenting and SuperAA turn it off.
+  void ApplyScissor()
+  {
+    glEnable(GL_SCISSOR_TEST);
+    glScissor(scissorX, scissorY, scissorW, scissorH);
   }
 
   // Main thread: the frame onto the screen (the back buffer)
@@ -884,6 +919,7 @@ struct Super3Host {
       }
     }
 
+    ApplyScissor();
     if (threadsPausedByMenu) emu->RenderFrame();
     else emu->RunFrame();
   }
